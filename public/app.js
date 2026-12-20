@@ -12,7 +12,7 @@ const CLAVE_DOLAR = 'mi-plata-dolar';
 function preferenciaDolar() { try { return localStorage.getItem(CLAVE_DOLAR) ?? 'oficial'; } catch { return 'oficial'; } }
 import { tile, svgIcono } from './iconos.js';
 import { frases } from './charla.js';
-import { crearMoni, preferenciaVoz, elegirVoz } from './bichito.js';
+import { crearCoin, preferenciaVoz, elegirVoz, MODELOS, urlPose, modeloElegido } from './bichito.js';
 
 const CLAVE = 'mi-plata-datos';
 const CLAVE_COT = 'mi-plata-cot';
@@ -1065,7 +1065,7 @@ function mostrarInicio() {
         MONEDAS.map((m) => el('option', { value: m, selected: m === 'USD' }, NOMBRE_MONEDA[m]))))));
   const quien = el('div', { class: 'grupo-inicio' },
     el('h2', {}, '¿Cómo te llamás?'),
-    el('p', { class: 'ayuda' }, 'Para que Moni, la monedita de la app, te salude. Es opcional.'),
+    el('p', { class: 'ayuda' }, 'Para que Coin, la monedita de la app, te salude. Es opcional.'),
     el('input', { class: 'campo', name: 'nombre', autocomplete: 'given-name', maxlength: 30, 'aria-label': 'Tu nombre' }));
   form.replaceChildren(quien, ...grupos, meta,
     el('button', { class: 'boton boton-principal', type: 'submit' }, 'Listo, contar mi plata'));
@@ -1201,7 +1201,7 @@ function moneda(sentido) {
   }
 })();
 
-// ---------- Moni, el bichito ----------
+// ---------- Coin, la monedita ----------
 const enInicio = () => !$('#vista-inicio').hidden;
 function frasesAhora() {
   const t = totales(estado, cotSimple());
@@ -1224,7 +1224,23 @@ function frasesAhora() {
     libreNegativo: estado.pagos.length > 0 && libre(estado).ARS < 0,
   });
 }
-const moni = crearMoni($('#vista-inicio'), frasesAhora);
+const moni = crearCoin($('#vista-inicio'), frasesAhora);
+
+// Elegir el modelo de Coin con miniaturas.
+function pintarModelos() {
+  const actual = modeloElegido();
+  $('#coin-modelos').replaceChildren(...MODELOS.map(([id, nombre]) => el('button', {
+    type: 'button', class: `modelo${id === actual ? ' activo' : ''}`, 'data-modelo': id, 'aria-pressed': String(id === actual),
+  }, el('img', { src: urlPose(id, 'saluda'), alt: '', loading: 'lazy' }), el('span', {}, nombre))));
+}
+$('#coin-modelos').addEventListener('click', (e) => {
+  const b = e.target.closest('.modelo');
+  if (!b) return;
+  moni.cambiarModelo(b.dataset.modelo);
+  pintarModelos();
+  avisar(`Coin ahora es: ${MODELOS.find(([id]) => id === b.dataset.modelo)[1]}`);
+});
+pintarModelos();
 
 $('#form-moni').elements.nombre.value = estado.nombre ?? '';
 $('#form-moni').elements.voz.value = preferenciaVoz() ? 'si' : 'no';
@@ -1232,11 +1248,11 @@ $('#form-moni').addEventListener('submit', (e) => {
   e.preventDefault();
   estado.nombre = e.currentTarget.elements.nombre.value.trim().slice(0, 30);
   guardar();
-  avisar(estado.nombre ? `Listo, Moni te va a decir ${estado.nombre}` : 'Listo, Moni te saluda sin nombre');
+  avisar(estado.nombre ? `Listo, Coin te va a decir ${estado.nombre}` : 'Listo, Coin te saluda sin nombre');
 });
 $('#form-moni').elements.voz.addEventListener('change', (e) => {
   elegirVoz(e.target.value === 'si');
-  avisar(e.target.value === 'si' ? 'Moni va a hablar cuando lo toques' : 'Moni habla solo con globitos');
+  avisar(e.target.value === 'si' ? 'Coin va a hablar cuando lo toques' : 'Coin habla solo con globitos');
 });
 
 // ---------- Arranque ----------

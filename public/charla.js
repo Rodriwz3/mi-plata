@@ -1,4 +1,4 @@
-// Qué dice Moni, el bichito de la app. Funciones puras: reciben los datos ya calculados.
+// Qué dice Coin, la monedita de la app. Funciones puras: reciben los datos ya calculados.
 
 export function saludo(hora, nombre) {
   const parte = hora >= 5 && hora < 12 ? '¡Buen día' : hora >= 12 && hora < 20 ? '¡Buenas tardes' : '¡Buenas noches';
@@ -16,7 +16,7 @@ export function frases(d) {
   const consejos = [];
 
   if (!d.hayMovimientos) {
-    lista.push({ texto: 'Soy Moni y te cuido la plata. Tocá el + para anotar tu primer movimiento.', animo: 'feliz' });
+    lista.push({ texto: 'Soy Coin y te cuido la plata. Tocá el + para anotar tu primer movimiento.', animo: 'feliz' });
   }
 
   const pagos = [...(d.pagos ?? [])].filter((p) => p.dias != null && p.dias <= 3).sort((a, b) => a.dias - b.dias);

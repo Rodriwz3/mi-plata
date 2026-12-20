@@ -26,7 +26,7 @@ test('lo primero que dice es el saludo, y lo urgente va antes que lo lindo', () 
 
 test('si recién arranca se presenta, y sin meta te invita a poner una', () => {
   const f = frases({ hora: 12, nombre: '', hayMovimientos: false, pagos: [], progreso: null });
-  assert.match(f[1].texto, /Soy Moni/);
+  assert.match(f[1].texto, /Soy Coin/);
   assert.ok(f.some((x) => /meta/.test(x.texto)));
 });
 
