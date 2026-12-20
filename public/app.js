@@ -7,6 +7,9 @@ import {
   MONEDAS, EXTRANJERAS, SIMBOLO,
 } from './dinero.js';
 import { obtenerCotizaciones } from './cotizacion.js';
+const NOMBRE_DOLAR = { oficial: 'oficial', blue: 'blue', mayorista: 'mayorista del Banco Central' };
+const CLAVE_DOLAR = 'mi-plata-dolar';
+function preferenciaDolar() { try { return localStorage.getItem(CLAVE_DOLAR) ?? 'oficial'; } catch { return 'oficial'; } }
 import { tile, svgIcono } from './iconos.js';
 import { frases } from './charla.js';
 import { crearMoni, preferenciaVoz, elegirVoz } from './bichito.js';
@@ -136,7 +139,7 @@ const cotSimple = () => (cot?.USD || cot?.EUR ? { USD: cot.USD, EUR: cot.EUR } :
 async function actualizarCotizacion(manual = false) {
   if (manual) $('#cot-actualizar').disabled = true;
   try {
-    cot = await obtenerCotizaciones({ guardado: cot });
+    cot = await obtenerCotizaciones({ guardado: cot, dolar: preferenciaDolar() });
     try { localStorage.setItem(CLAVE_COT, JSON.stringify(cot)); } catch { /* no hay espacio: se usa en memoria */ }
     render();
     if (manual) avisar(cot.offline ? 'Sin conexión: uso la última cotización guardada' : 'Cotización actualizada');
@@ -159,13 +162,27 @@ function render() {
 
 function renderArriba() {
   $('#fecha-hoy').textContent = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const chip = $('#chip-cot-texto');
-  chip.replaceChildren();
-  if (!cot?.USD) { chip.textContent = cot ? 'Sin cotización' : 'Buscando dólar…'; return; }
-  const { hoy, ayer } = cot.USD;
-  const pct = ayer ? ((hoy - ayer) / ayer) * 100 : 0;
-  chip.append(`US$1 = ${fmt(hoy)} `);
-  if (pct !== 0) chip.append(el('span', { class: pct > 0 ? 'sube' : 'baja' }, `${pct > 0 ? '▲' : '▼'} ${nf.format(Math.abs(pct).toFixed(1))}%`));
+  const caja = $('#cotizaciones');
+  if (!cot?.USD && !cot?.dolares) { caja.replaceChildren(el('span', { class: 'cot-cargando' }, cot ? 'Sin cotización' : 'Buscando dólar…')); return; }
+  const elegido = cot.casa ?? 'oficial';
+  const pastilla = (clave, rotulo, serie) => {
+    if (!serie?.hoy) return null;
+    const pct = serie.ayer ? ((serie.hoy - serie.ayer) / serie.ayer) * 100 : 0;
+    const activa = clave === elegido;
+    return el('button', {
+      type: 'button', class: `pastilla${activa ? ' activa' : ''}`, 'data-dolar': clave,
+      'aria-label': `${rotulo}: ${fmt(serie.hoy)}${activa ? ', es el que uso para calcular' : ''}`,
+    },
+    el('span', { class: 'pastilla-rotulo' }, rotulo),
+    el('span', { class: 'pastilla-valor' }, fmt(serie.hoy)),
+    pct ? el('span', { class: `pastilla-var ${pct > 0 ? 'sube' : 'baja'}` }, `${pct > 0 ? '▲' : '▼'}${nf.format(Math.abs(pct).toFixed(1))}%`) : null);
+  };
+  caja.replaceChildren(...[
+    pastilla('oficial', 'Dólar oficial', cot.dolares?.oficial ?? (elegido === 'oficial' ? cot.USD : null)),
+    pastilla('blue', 'Dólar blue', cot.dolares?.blue),
+    elegido === 'mayorista' ? pastilla('mayorista', 'Mayorista', cot.USD) : null,
+    pastilla('euro', 'Euro', cot.EUR),
+  ].filter(Boolean));
 }
 
 // Partes en otras monedas: "US$ 100 · € 20"
@@ -309,6 +326,7 @@ function renderGrafico() {
   const h = cot?.USD?.historia ?? [];
   if (h.length < 2) { fig.hidden = true; return; }
   fig.hidden = false;
+  $('#grafico-titulo').textContent = `Dólar ${NOMBRE_DOLAR[cot.casa ?? 'oficial']}, últimos días`;
   const valores = h.map((x) => x.valor);
   const min = Math.min(...valores);
   const max = Math.max(...valores);
@@ -405,8 +423,14 @@ function renderAjustes() {
   const det = $('#cot-detalle');
   if (!cot?.USD) det.textContent = 'Todavía no hay cotización. Necesitás internet la primera vez.';
   else {
-    const eur = cot.EUR ? ` Euro: ${fmt(cot.EUR.hoy)}.` : '';
-    det.textContent = `Dólar del Banco Central: ${fmt(cot.USD.hoy)} (${fechaLarga(cot.USD.fecha)}).${eur} Es la cotización de referencia; al comprar en el banco se paga un poco más.${cot.offline ? ' Sin conexión: es la última guardada.' : ''}`;
+    const d = cot.dolares ?? {};
+    const partes = [
+      d.oficial && `oficial ${fmt(d.oficial.hoy)}`,
+      d.blue && `blue ${fmt(d.blue.hoy)}`,
+      d.mayorista && `mayorista ${fmt(d.mayorista.hoy)}`,
+      cot.EUR && `euro ${fmt(cot.EUR.hoy)}`,
+    ].filter(Boolean).join(', ');
+    det.textContent = `Hoy: ${partes}. Tu plata en dólares se pasa a pesos con el dólar ${NOMBRE_DOLAR[cot.casa ?? 'oficial']}. El oficial y el blue son el precio de venta (lo que pagás al comprar).${cot.offline ? ' Sin conexión: es la última guardada.' : ''}`;
   }
 }
 
@@ -448,7 +472,22 @@ $('#dial').addEventListener('click', () => {
   setTimeout(() => $('#form-meta').elements.monto.focus(), 100);
 });
 window.addEventListener('hashchange', () => irA(location.hash.slice(1)));
-$('#chip-cot').addEventListener('click', () => irA('ajustes'));
+$('#cotizaciones').addEventListener('click', (e) => {
+  const b = e.target.closest('.pastilla');
+  if (!b) return;
+  if (b.dataset.dolar === 'euro') { avisar(`Euro del Banco Central: ${fmt(cot.EUR.hoy)}`); return; }
+  elegirDolar(b.dataset.dolar);
+});
+function elegirDolar(casa) {
+  try { localStorage.setItem(CLAVE_DOLAR, casa); } catch { /* sin espacio */ }
+  $('#dolar-elegido').value = casa;
+  const serie = cot?.dolares?.[casa];
+  if (cot && serie) { cot = { ...cot, USD: serie, casa }; render(); }
+  avisar(`Ahora calculo tu plata con el dólar ${NOMBRE_DOLAR[casa]}`);
+  actualizarCotizacion();
+}
+$('#dolar-elegido').value = preferenciaDolar();
+$('#dolar-elegido').addEventListener('change', (e) => elegirDolar(e.target.value));
 
 // Dial de la bóveda: estrías del borde, rayitas y números del 0 al 90.
 (() => {

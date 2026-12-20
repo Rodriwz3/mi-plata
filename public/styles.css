@@ -517,7 +517,7 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
   background: currentColor; animation: latido 1.4s ease-in-out infinite;
 }
 @keyframes latido { 50% { transform: scale(1.6); opacity: .45; } }
-.chip-cot .sube, .chip-cot .baja { display: inline-block; animation: flotar 2.2s ease-in-out infinite; }
+.pastilla-var { display: inline-block; animation: flotar 2.2s ease-in-out infinite; }
 @keyframes flotar { 50% { transform: translateY(-2px); } }
 .mini.atencion { animation: llamar 2.4s ease-in-out infinite; }
 @keyframes llamar { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--laton) 25%, transparent); } }
@@ -571,14 +571,19 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
 /* =========================================================
    Moni, la monedita
    ========================================================= */
-.moni-fila { display: flex; align-items: center; gap: 6px; margin: 4px 0 -4px; }
-.moni { flex: none; width: 92px; height: 95px; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.moni-fila { display: flex; align-items: flex-end; gap: 6px; margin: 6px 0 -2px; }
+.moni-fila .moni-globo { margin-bottom: 30px; }
+.moni-reflejo { animation: reflejoMoni 4.5s ease-in-out infinite; }
+@keyframes reflejoMoni { 0%, 55% { transform: translateX(-40px) rotate(25deg); } 100% { transform: translateX(130px) rotate(25deg); } }
+.moni { flex: none; width: 96px; height: 102px; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .moni-svg { width: 100%; height: 100%; overflow: visible; }
-.moni-sombra { fill: rgba(10, 30, 18, .22); transform-origin: 60px 117px; animation: sombra 3.2s ease-in-out infinite; }
-.moni-cuerpo { transform-origin: 60px 108px; animation: respirarMoni 3.2s ease-in-out infinite; }
-@keyframes respirarMoni { 50% { transform: scale(1.035, .97) translateY(1px); } }
+.moni-sombra { fill: rgba(10, 30, 18, .2); transform-origin: 60px 124px; animation: sombra 3.2s ease-in-out infinite; }
+.moni-sombra-contacto { fill: rgba(5, 15, 8, .45); transform-origin: 60px 123.5px; }
+.moni.salta .moni-sombra-contacto { animation: sombraSalto .7s ease-out; }
+.moni-cuerpo { transform-origin: 60px 96px; animation: respirarMoni 3.2s ease-in-out infinite; }
+@keyframes respirarMoni { 50% { transform: scale(1.025, .975); } }
 @keyframes sombra { 50% { transform: scaleX(1.06); } }
-.moni-saltador { transform-origin: 60px 110px; }
+.moni-saltador { transform-origin: 60px 122px; }
 .moni.salta .moni-saltador { animation: saltoMoni .7s cubic-bezier(.3, .6, .3, 1); }
 .moni.salta .moni-sombra { animation: sombraSalto .7s ease-out; }
 @keyframes saltoMoni {
@@ -586,7 +591,7 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
   55% { transform: translateY(-30px) rotate(8deg); } 80% { transform: translateY(0) scale(1.1, .9); } 100% { transform: none; }
 }
 @keyframes sombraSalto { 40% { transform: scaleX(.55); opacity: .5; } }
-.moni-brote { transform-origin: 60px 24px; animation: brote 2.6s ease-in-out infinite; }
+.moni-brote { transform-origin: 60px 21px; animation: brote 2.6s ease-in-out infinite; }
 @keyframes brote { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
 .moni-brazo { transform-box: fill-box; }
 .moni-brazo.izq { transform-origin: 100% 0; animation: brazoIzq 3.2s ease-in-out infinite; }
@@ -597,14 +602,14 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
   0% { transform: none; } 15% { transform: rotate(-120deg); } 30% { transform: rotate(-95deg); } 45% { transform: rotate(-125deg); }
   60% { transform: rotate(-95deg); } 75% { transform: rotate(-120deg); } 100% { transform: none; }
 }
-.moni-ojos { transform-origin: 60px 60px; }
+.moni-ojos { transform-origin: 58px 57px; }
 .moni.parpadea .moni-ojos { animation: parpadeo .22s ease-in-out; }
 @keyframes parpadeo { 50% { transform: scaleY(.08); } }
 .moni-pupilas { transition: transform .45s cubic-bezier(.3, .7, .3, 1); }
 .moni-cachete { fill: #ff8f7a; opacity: .45; }
 .moni-cejas { opacity: 0; transition: opacity .3s; }
 .moni-ojos-felices { opacity: 0; }
-.moni-boca { opacity: 0; transform-origin: 60px 79px; }
+.moni-boca { opacity: 0; transform-origin: 58px 76px; }
 .moni-sonrisa { transition: opacity .2s; }
 .moni.hablando .moni-sonrisa { opacity: 0; }
 .moni.hablando .moni-boca { opacity: 1; animation: hablar .26s ease-in-out infinite alternate; }
@@ -663,6 +668,22 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
 .puerta.golpe .cerrojos i:nth-child(n+3) { animation: cerrojoIzq .6s cubic-bezier(.5, 0, .2, 1.4); }
 @keyframes cerrojoDer { 0% { transform: translateX(-22px); } 100% { transform: none; } }
 @keyframes cerrojoIzq { 0% { transform: translateX(22px); } 100% { transform: none; } }
+
+/* ---- Cotizaciones de arriba ---- */
+.cotizaciones { max-width: 520px; margin: 10px auto 0; padding-inline: 18px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.cotizaciones::-webkit-scrollbar { display: none; }
+.cot-cargando { color: var(--tinta-suave); font-size: 14px; }
+.pastilla {
+  flex: 1 0 auto; display: grid; justify-items: start; gap: 1px; padding: 8px 12px; border-radius: 16px; cursor: pointer; text-align: left;
+  background: var(--vidrio); border: 1px solid var(--vidrio-borde); color: var(--tinta);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: transform .15s, box-shadow .3s;
+}
+.pastilla:active { transform: scale(.95); }
+.pastilla-rotulo { font-size: 12px; color: var(--tinta-suave); }
+.pastilla-valor { font: 800 17px/1.15 var(--redondeada); font-variant-numeric: tabular-nums; }
+.pastilla-var { font: 700 11.5px/1.2 var(--redondeada); }
+.pastilla.activa { border-color: var(--laton); box-shadow: 0 0 0 1px var(--laton), 0 6px 18px -8px rgba(201, 162, 75, .7); }
+.pastilla.activa .pastilla-rotulo::after { content: ' · usás este'; color: var(--laton); font-weight: 700; }
 
 /* Sin animaciones: lo decide el celular o la opción de Ajustes (clase puesta desde app.js). */
 body.calmo *, body.calmo *::before, body.calmo *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }.rapidos { margin: -4px 0 12px; }

@@ -6,7 +6,7 @@
   <meta name="description" content="Cuánta plata tengo, dónde está y mi caja fuerte.">
   <meta name="author" content="Rodricarabajal">
   <!-- Seguridad: solo archivos de esta app; la única conexión afuera es para leer la cotización del Banco Central -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.bcra.gob.ar; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.bcra.gob.ar https://dolarapi.com https://api.argentinadatos.com; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="theme-color" content="#e8ede3" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0e1511" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -28,10 +28,8 @@
   </div>
   <header class="arriba">
     <p class="arriba-fecha" id="fecha-hoy"></p>
-    <button class="chip-cot" id="chip-cot" type="button" aria-label="Cotización del Banco Central">
-      <span id="chip-cot-texto">Buscando dólar…</span>
-    </button>
   </header>
+  <div class="cotizaciones" id="cotizaciones" aria-label="Cotizaciones de hoy"><span class="cot-cargando">Buscando dólar…</span></div>
 
   <main>
     <!-- INICIO -->
@@ -129,7 +127,7 @@
       <div class="variacion" id="caja-variacion"></div>
 
       <figure class="panel grafico" id="grafico" hidden>
-        <figcaption id="grafico-titulo">Dólar del Banco Central, últimos días</figcaption>
+        <figcaption id="grafico-titulo">Dólar oficial, últimos días</figcaption>
         <svg viewBox="0 0 300 80" preserveAspectRatio="none" id="grafico-svg" aria-hidden="true"></svg>
         <div class="grafico-pie" id="grafico-pie"></div>
       </figure>
@@ -201,6 +199,12 @@
 
       <h2 class="subtitulo">Cotización</h2>
       <p class="ayuda" id="cot-detalle"></p>
+      <label class="ayuda" for="dolar-elegido">¿Con qué dólar calculo tu plata?</label>
+      <select class="campo" id="dolar-elegido">
+        <option value="oficial">Oficial del banco (el que pagás al comprar)</option>
+        <option value="blue">Blue</option>
+        <option value="mayorista">Mayorista del Banco Central</option>
+      </select>
       <button class="boton boton-suave" type="button" id="cot-actualizar">Actualizar cotización</button>
 
       <h2 class="subtitulo">Empezar de cero</h2>
