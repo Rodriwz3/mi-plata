@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   estadoInicial, leerMonto, saldos, totales, variacion, validarCopia, nuevoMovimiento,
-  nuevoPago, apartado, libre, pagar, diasHasta, pendiente,
+  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar,
 } from '../public/dinero.js';
 
 const COT = { USD: { hoy: 1624, ayer: 1610 }, EUR: { hoy: 1900, ayer: 1900 } };
@@ -170,4 +170,23 @@ test('cuotas: cada pago descuenta una y al terminar desaparece', () => {
   assert.equal(saldos(e).brubank.ARS, 50000);
   assert.equal(nuevoPago({ nombre: 'x', monto: 1, moneda: 'ARS', cuotas: 0 }).cuotas, null);
   assert.equal(nuevoPago({ nombre: 'x', monto: 1, moneda: 'ARS', cuotas: 'abc' }).cuotas, null);
+});
+
+test('ajustarA anota solo la diferencia para llegar al saldo real', () => {
+  const e = con([{ tipo: 'ajuste', cuenta: 'brubank', moneda: 'ARS', monto: 80000 }]);
+  assert.equal(ajustarA(e, 'brubank', 'ARS', 80000), null); // ya estaba bien
+  const m = ajustarA(e, 'brubank', 'ARS', 72500);
+  assert.equal(m.monto, -7500);
+  assert.equal(saldos(e).brubank.ARS, 72500);
+  ajustarA(e, 'efectivo', 'USD', 20);
+  assert.equal(saldos(e).efectivo.USD, 20);
+});
+
+test('aRevisar lista cada cuenta con sus monedas, la caja fuerte al final', () => {
+  const e = con([
+    { tipo: 'ajuste', cuenta: 'caja', moneda: 'USD', monto: 100 },
+    { tipo: 'ajuste', cuenta: 'efectivo', moneda: 'USD', monto: 20 },
+  ]);
+  assert.deepEqual(aRevisar(e).map((x) => `${x.cuenta}:${x.moneda}`),
+    ['efectivo:ARS', 'efectivo:USD', 'brubank:ARS', 'mercadopago:ARS', 'caja:ARS', 'caja:USD']);
 });

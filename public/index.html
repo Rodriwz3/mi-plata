@@ -43,6 +43,10 @@
         </div>
       </div>
 
+      <div class="cuentas-cabeza">
+        <p class="ayuda" id="revision-estado"></p>
+        <button class="mini" type="button" id="revisar">Revisar saldos</button>
+      </div>
       <ul class="cuentas" id="lista-cuentas"></ul>
 
       <section class="por-pagar">
@@ -231,6 +235,21 @@
         <button type="button" class="boton boton-principal" id="hoja-guardar">Guardar gasto</button>
       </div>
     </form>
+  </dialog>
+
+  <!-- REVISAR SALDOS -->
+  <dialog class="modal revisar" id="dialog-revisar">
+    <div class="modal-cuerpo">
+      <div class="rev-arriba"><span id="rev-paso"></span><button type="button" class="mini" id="rev-salir">Terminar después</button></div>
+      <div class="rev-barra" aria-hidden="true"><span id="rev-barra"></span></div>
+      <p class="rev-pregunta" id="rev-titulo"></p>
+      <p class="rev-monto" id="rev-monto"></p>
+      <button class="boton boton-principal rev-si" type="button" id="rev-si">✓ Sí, está bien</button>
+      <form class="fila-form rev-form" id="rev-form">
+        <input id="rev-real" inputmode="decimal" autocomplete="off" placeholder="No, tengo…" aria-label="Saldo real">
+        <button class="boton boton-suave" type="submit">Corregir</button>
+      </form>
+    </div>
   </dialog>
 
   <!-- PAGO QUE SE VIENE -->

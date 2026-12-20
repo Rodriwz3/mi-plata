@@ -50,3 +50,4 @@ plata que no se toca (sobre todo dólares), con una meta (ej. US$5.000).
 - **Movimiento:** entrada escalonada al abrir, pestañas que entran, cuentas que se iluminan al gastar/cobrar,
   moneda que cae en la caja fuerte (o sale al retirar), números que cuentan, tilde al pagar.
   Ajustes → Animaciones: como diga el celular / siempre / nunca (si el iPhone tiene "Reducir movimiento", por defecto no se mueve).
+- **Revisar saldos:** recorre cada cuenta ("¿Brubank sigue en $80.000?"), ✓ o el saldo real y anota la diferencia. El botón se marca si pasaron 7+ días. No se conecta a Brubank/MP: Brubank no tiene API pública y la de MP es para negocios y necesita un token secreto + servidor.

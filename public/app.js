@@ -3,7 +3,7 @@
 
 import {
   estadoInicial, nuevoMovimiento, leerMonto, saldos, totales, variacion, validarCopia,
-  nuevoPago, apartado, libre, pagar, diasHasta, pendiente,
+  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar,
   MONEDAS, EXTRANJERAS, SIMBOLO,
 } from './dinero.js';
 import { obtenerCotizaciones } from './cotizacion.js';
@@ -190,6 +190,7 @@ function renderInicio() {
       lib.ARS < 0 ? ` Te faltan ${fmt(-lib.ARS)} para cubrirlos.` : '');
   }
   renderPagos();
+  renderRevision();
   $('#tot-fisico').textContent = fmt(t.fisico.enPesos ?? t.fisico.ARS);
   $('#tot-virtual').textContent = fmt(t.virtual.enPesos ?? t.virtual.ARS);
   const f = Math.max(0, t.fisico.enPesos ?? t.fisico.ARS);
@@ -790,6 +791,67 @@ $('#borrar-todo').addEventListener('click', async () => {
   guardar();
   render();
   mostrarInicio();
+});
+
+// ---------- Revisar saldos ----------
+function renderRevision() {
+  const est = $('#revision-estado');
+  const boton = $('#revisar');
+  const r = estado.ultimaRevision;
+  const dias = r ? Math.floor((Date.now() - r) / 864e5) : null;
+  est.textContent = dias == null ? 'Nunca revisaste los saldos' : dias === 0 ? 'Saldos revisados hoy ✓' : `Revisados hace ${dias} ${dias === 1 ? 'día' : 'días'}`;
+  boton.classList.toggle('atencion', estado.movimientos.length > 0 && (dias == null || dias >= 7));
+}
+
+const rev = { lista: [], i: 0, cambios: 0 };
+
+function abrirRevision() {
+  rev.lista = aRevisar(estado);
+  rev.i = 0;
+  rev.cambios = 0;
+  mostrarPasoRevision();
+  $('#dialog-revisar').showModal();
+}
+
+function mostrarPasoRevision() {
+  const { lista, i } = rev;
+  const item = lista[i];
+  $('#rev-paso').textContent = `${i + 1} de ${lista.length}`;
+  $('#rev-barra').style.width = `${(i / lista.length) * 100}%`;
+  const c = cuenta(item.cuenta);
+  $('#rev-titulo').textContent = `${c?.icono ?? ''} ¿${c?.nombre ?? 'Esta cuenta'} sigue en`;
+  $('#rev-monto').textContent = `${fmt(item.saldo, item.moneda)}?`;
+  $('#rev-real').value = '';
+  reanimar($('#rev-monto'), 'pop');
+}
+
+function siguienteRevision() {
+  rev.i += 1;
+  if (rev.i < rev.lista.length) { mostrarPasoRevision(); return; }
+  terminarRevision(true);
+}
+
+function terminarRevision(completa) {
+  if (completa) estado.ultimaRevision = Date.now();
+  guardar();
+  $('#dialog-revisar').close();
+  render();
+  limpiarResaltado();
+  if (completa) avisar(rev.cambios ? `Listo: corregiste ${rev.cambios} ${rev.cambios === 1 ? 'saldo' : 'saldos'}` : 'Todo al día ✓');
+}
+
+$('#revisar').addEventListener('click', abrirRevision);
+$('#rev-si').addEventListener('click', siguienteRevision);
+$('#rev-salir').addEventListener('click', () => terminarRevision(false));
+$('#rev-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const texto = $('#rev-real').value.trim();
+  const real = /^0+([.,]0*)?$/.test(texto) ? 0 : leerMonto(texto);
+  if (real == null) { sacudir($('#rev-real')); avisar('Escribí el saldo real, por ejemplo 72.500'); return; }
+  const item = rev.lista[rev.i];
+  const m = ajustarA(estado, item.cuenta, item.moneda, real);
+  if (m) { rev.cambios += 1; resaltar.cuentas.set(item.cuenta, m.monto > 0 ? 'sube' : 'baja'); }
+  siguienteRevision();
 });
 
 // ---------- Pagos que se vienen ----------

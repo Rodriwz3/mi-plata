@@ -218,6 +218,7 @@ export function validarCopia(obj) {
     meta,
     pin: typeof obj.pin === 'string' ? obj.pin : null,
     ultimaCopia: typeof obj.ultimaCopia === 'number' ? obj.ultimaCopia : null,
+    ultimaRevision: typeof obj.ultimaRevision === 'number' ? obj.ultimaRevision : null,
   };
 }
 
@@ -296,4 +297,23 @@ export function pagar(estado, id, { cuenta, monto, fecha } = {}) {
   }
   else estado.pagos = estado.pagos.filter((x) => x.id !== id);
   return mov;
+}
+
+// ---------- Revisar saldos ----------
+
+// Anota un ajuste para que la cuenta quede en el saldo real. Si ya estaba bien, no hace nada.
+export function ajustarA(estado, cuenta, moneda, real) {
+  const actual = saldos(estado)[cuenta]?.[moneda] ?? 0;
+  const dif = redondear(real - actual);
+  if (!dif) return null;
+  const m = nuevoMovimiento({ tipo: 'ajuste', cuenta, moneda, monto: dif, nota: 'Corrección de saldo' });
+  estado.movimientos.push(m);
+  return m;
+}
+
+// Qué preguntar al revisar: cada cuenta en pesos y en las monedas que tenga; la caja fuerte al final.
+export function aRevisar(estado) {
+  const s = saldos(estado);
+  const orden = [...estado.cuentas.filter((c) => c.tipo !== 'caja'), ...estado.cuentas.filter((c) => c.tipo === 'caja')];
+  return orden.flatMap((c) => MONEDAS.filter((m) => m === 'ARS' || s[c.id]?.[m]).map((m) => ({ cuenta: c.id, moneda: m, saldo: s[c.id]?.[m] ?? 0 })));
 }

@@ -408,6 +408,20 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
 .chip:active, .pagar:active, .mini:active, .cuenta:active, .mov:active, .caja-mini:active { transform: scale(.97); }
 .chip.activo { animation: latir .3s ease-out; }
 
+/* ---------- Revisar saldos ---------- */
+.cuentas-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 16px; }
+.cuentas-cabeza .ayuda { margin: 0; }
+.mini.atencion { border-color: var(--laton); background: color-mix(in srgb, var(--laton) 18%, var(--papel-claro)); font-weight: 650; }
+.rev-arriba { display: flex; justify-content: space-between; align-items: center; font-size: 14px; color: var(--tinta-suave); }
+.rev-barra { height: 5px; border-radius: 99px; background: var(--linea); margin: 10px 0 18px; overflow: hidden; }
+.rev-barra span { display: block; height: 100%; width: 0; background: var(--verde); transition: width .4s cubic-bezier(.2,.8,.2,1); }
+.rev-pregunta { margin: 0; text-align: center; font-size: 17px; color: var(--tinta); }
+.modal .rev-pregunta { color: var(--tinta); }
+.rev-monto { margin: 4px 0 18px !important; text-align: center; font: 800 38px/1.1 var(--redondeada) !important; color: var(--tinta) !important; font-variant-numeric: tabular-nums; }
+.rev-monto.pop { animation: pop .3s ease-out; }
+.rev-si { width: 100%; margin-bottom: 10px; }
+.rev-form input { flex: 1; }
+
 /* Sin animaciones: lo decide el celular o la opción de Ajustes (clase puesta desde app.js). */
 body.calmo *, body.calmo *::before, body.calmo *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }.rapidos { margin: -4px 0 12px; }
 .rapidos .chip { font-size: 14px; padding: 6px 12px; font-weight: 500; }
