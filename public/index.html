@@ -84,15 +84,36 @@
     <section class="vista" id="vista-caja" data-vista="caja" hidden>
       <div class="puerta">
         <div class="remaches" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="bisagras" aria-hidden="true"><i></i><i></i></div>
+        <div class="cerrojos" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <div class="dial" id="dial">
-          <svg viewBox="0 0 200 200" aria-hidden="true">
-            <circle class="dial-pista" cx="100" cy="100" r="88"/>
-            <circle class="dial-progreso" id="dial-progreso" cx="100" cy="100" r="88"/>
+          <svg viewBox="0 0 220 220" aria-hidden="true">
+            <defs>
+              <linearGradient id="g-bisel" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#f6dc8e"/><stop offset=".45" stop-color="#c9a24b"/>
+                <stop offset=".55" stop-color="#8f6a22"/><stop offset="1" stop-color="#e9c66f"/>
+              </linearGradient>
+              <radialGradient id="g-anillo" cx="50%" cy="40%" r="60%">
+                <stop offset="0" stop-color="#4c565f"/><stop offset=".8" stop-color="#262c32"/><stop offset="1" stop-color="#171b1f"/>
+              </radialGradient>
+              <radialGradient id="g-centro" cx="50%" cy="35%" r="65%">
+                <stop offset="0" stop-color="#2e353b"/><stop offset="1" stop-color="#0f1215"/>
+              </radialGradient>
+            </defs>
+            <circle class="dial-pista" cx="110" cy="110" r="102"/>
+            <circle class="dial-progreso" id="dial-progreso" cx="110" cy="110" r="102"/>
+            <circle cx="110" cy="110" r="92" fill="url(#g-bisel)"/>
+            <g class="estrias" id="estrias"></g>
             <g class="dial-perilla" id="dial-perilla">
-              <circle cx="100" cy="100" r="66" class="perilla-borde"/>
-              <circle cx="100" cy="100" r="58" class="perilla"/>
+              <circle cx="110" cy="110" r="84" fill="url(#g-anillo)"/>
+              <circle cx="110" cy="110" r="83" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1"/>
               <g class="marcas" id="marcas"></g>
+              <g class="numeros" id="numeros"></g>
             </g>
+            <circle cx="110" cy="110" r="53" fill="url(#g-centro)"/>
+            <circle cx="110" cy="110" r="53" fill="none" stroke="url(#g-bisel)" stroke-width="2.5"/>
+            <path d="M74 92a40 40 0 0 1 30-26" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="4" stroke-linecap="round"/>
+            <path class="indice" d="M110 27l-6-10h12z"/>
           </svg>
           <div class="dial-centro">
             <span class="dial-porcentaje" id="dial-porcentaje">0%</span>
@@ -140,6 +161,17 @@
         <select name="moneda" aria-label="Moneda de la meta"><option>USD</option><option>ARS</option><option>EUR</option></select>
         <button class="boton boton-suave" type="submit">Guardar meta</button>
       </form>
+
+      <h2 class="subtitulo">Moni</h2>
+      <p class="ayuda">La monedita que te saluda en Inicio. Tocala y te cuenta cómo va tu plata.</p>
+      <form class="fila-form" id="form-moni">
+        <input name="nombre" maxlength="30" autocomplete="given-name" placeholder="Tu nombre" aria-label="Tu nombre">
+        <button class="boton boton-suave" type="submit">Guardar</button>
+      </form>
+      <select name="voz" class="campo" form="form-moni" id="moni-voz" aria-label="Voz de Moni">
+        <option value="si">Habla en voz alta cuando lo tocás</option>
+        <option value="no">Solo globitos, sin voz</option>
+      </select>
 
       <h2 class="subtitulo">PIN</h2>
       <p class="ayuda" id="pin-estado"></p>

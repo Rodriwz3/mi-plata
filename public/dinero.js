@@ -227,6 +227,7 @@ export function validarCopia(obj) {
     pin: typeof obj.pin === 'string' ? obj.pin : null,
     ultimaCopia: typeof obj.ultimaCopia === 'number' ? obj.ultimaCopia : null,
     ultimaRevision: typeof obj.ultimaRevision === 'number' ? obj.ultimaRevision : null,
+    nombre: typeof obj.nombre === 'string' ? obj.nombre.slice(0, 30) : '',
   };
 }
 

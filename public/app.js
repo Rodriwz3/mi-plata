@@ -8,6 +8,8 @@ import {
 } from './dinero.js';
 import { obtenerCotizaciones } from './cotizacion.js';
 import { tile, svgIcono } from './iconos.js';
+import { frases } from './charla.js';
+import { crearMoni, preferenciaVoz, elegirVoz } from './bichito.js';
 
 const CLAVE = 'mi-plata-datos';
 const CLAVE_COT = 'mi-plata-cot';
@@ -44,7 +46,7 @@ const nf = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 function fmt(n, moneda = 'ARS', { signo = false } = {}) {
   if (n == null || !Number.isFinite(n)) return '—';
   const s = n < 0 ? '−' : signo && n > 0 ? '+' : '';
-  return `${s}${SIMBOLO[moneda]} ${nf.format(Math.abs(n))}`;
+  return `${s}${SIMBOLO[moneda]}\u00a0${nf.format(Math.abs(n))}`; // espacio que no corta la línea
 }
 // Animaciones: 'si' (siempre), 'no' (nunca) o lo que diga el celular (Reducir movimiento).
 const CLAVE_ANIM = 'mi-plata-animaciones';
@@ -273,7 +275,7 @@ function renderCaja() {
   const caja = t.caja;
   const prog = progresoMeta(t);
 
-  $('#dial-progreso').style.strokeDashoffset = String(552.9 * (1 - (prog ?? 0)));
+  $('#dial-progreso').style.strokeDashoffset = String(640.9 * (1 - (prog ?? 0)));
   $('#dial-porcentaje').textContent = prog == null ? 'Sin meta' : `${Math.floor(prog * 100)}%`;
   $('#dial-porcentaje').classList.toggle('sin-meta', prog == null);
   $('#dial-meta').textContent = prog == null ? 'Tocá para elegir una' : `de ${fmt(estado.meta.monto, estado.meta.moneda)}`;
@@ -432,7 +434,7 @@ function animarDial() {
     const d = $('#dial-progreso');
     const destino = d.style.strokeDashoffset;
     d.style.transition = 'none';
-    d.style.strokeDashoffset = '552.9';
+    d.style.strokeDashoffset = '640.9';
     void d.getBoundingClientRect();
     d.style.transition = '';
     requestAnimationFrame(() => { d.style.strokeDashoffset = destino; });
@@ -448,18 +450,31 @@ $('#dial').addEventListener('click', () => {
 window.addEventListener('hashchange', () => irA(location.hash.slice(1)));
 $('#chip-cot').addEventListener('click', () => irA('ajustes'));
 
-// Marcas del dial
+// Dial de la bóveda: estrías del borde, rayitas y números del 0 al 90.
 (() => {
-  const g = $('#marcas');
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * Math.PI * 2;
-    const larga = i % 5 === 0;
-    const r1 = larga ? 44 : 49;
-    g.append(svg('line', {
-      x1: (100 + Math.sin(a) * r1).toFixed(2), y1: (100 - Math.cos(a) * r1).toFixed(2),
-      x2: (100 + Math.sin(a) * 55).toFixed(2), y2: (100 - Math.cos(a) * 55).toFixed(2),
-      class: larga ? 'larga' : '',
-    }));
+  const punto = (a, r) => [(110 + Math.sin(a) * r).toFixed(2), (110 - Math.cos(a) * r).toFixed(2)];
+  const estrias = $('#estrias');
+  for (let i = 0; i < 90; i++) {
+    const a = (i / 90) * Math.PI * 2;
+    const [x1, y1] = punto(a, 86.5);
+    const [x2, y2] = punto(a, 91.5);
+    estrias.append(svg('line', { x1, y1, x2, y2 }));
+  }
+  const marcas = $('#marcas');
+  for (let i = 0; i < 100; i++) {
+    const a = (i / 100) * Math.PI * 2;
+    const tipo = i % 10 === 0 ? 'larga' : i % 5 === 0 ? 'media' : '';
+    const [x1, y1] = punto(a, tipo === 'larga' ? 71 : tipo === 'media' ? 74 : 77);
+    const [x2, y2] = punto(a, 81);
+    marcas.append(svg('line', { x1, y1, x2, y2, class: tipo }));
+  }
+  const numeros = $('#numeros');
+  for (let i = 0; i < 100; i += 10) {
+    const a = (i / 100) * Math.PI * 2;
+    const [x, y] = punto(a, 62);
+    const t = svg('text', { x, y, transform: `rotate(${(i / 100) * 360} ${x} ${y})` });
+    t.textContent = String(i);
+    numeros.append(t);
   }
 })();
 
@@ -682,8 +697,13 @@ async function guardarHoja() {
   const queda = saldos(estado)[hoja.cuenta]?.[hoja.moneda] ?? 0;
   if (tipo === 'movimiento' && hoja.destino === 'caja') { avisar('Guardado en la caja fuerte'); irA('caja', { animar: false }); moneda('entra'); }
   else if (datos.retiroCaja) { avisar('Retiro anotado. Quedó marcado en rojo.'); irA('caja', { animar: false }); moneda('sale'); }
-  else if (tipo === 'gasto') avisar(`Listo. Te quedan ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}`);
-  else if (tipo === 'ingreso') avisar(`Entró. Ahora tenés ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}`);
+  else if (tipo === 'gasto') {
+    const texto = `Anotado${datos.nota ? ` ${datos.nota}` : ''}: ${fmt(monto, hoja.moneda)}. Te quedan ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}.`;
+    if (enInicio()) moni.reaccionar(texto, queda < 0 ? 'preocupado' : 'atento'); else avisar(texto);
+  } else if (tipo === 'ingreso') {
+    const texto = `¡Bien! Entraron ${fmt(monto, hoja.moneda)}. Ahora tenés ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}.`;
+    if (enInicio()) moni.reaccionar(texto, 'festejo'); else avisar(texto);
+  }
   else avisar('Plata movida');
 }
 $('#hoja-guardar').addEventListener('click', guardarHoja);
@@ -935,7 +955,7 @@ async function pagarPago(p) {
   resaltar.cuentas.set(r.opcion, 'baja');
   render();
   limpiarResaltado();
-  avisar(`Pagaste ${p.nombre}. Te quedan ${fmt(saldos(estado)[r.opcion][p.moneda], p.moneda)} en ${nombreCuenta(r.opcion)}`);
+  moni.reaccionar(`¡Pagaste ${p.nombre}! Uno menos. Te quedan ${fmt(saldos(estado)[r.opcion][p.moneda], p.moneda)} en ${nombreCuenta(r.opcion)}.`, 'festejo');
 }
 
 // ---------- Copias de seguridad ----------
@@ -1004,7 +1024,11 @@ function mostrarInicio() {
       el('label', {}, 'Monto', el('input', { class: 'campo', name: 'meta-monto', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Sin meta' })),
       el('label', {}, 'Moneda', el('select', { class: 'campo', name: 'meta-moneda' },
         MONEDAS.map((m) => el('option', { value: m, selected: m === 'USD' }, NOMBRE_MONEDA[m]))))));
-  form.replaceChildren(...grupos, meta,
+  const quien = el('div', { class: 'grupo-inicio' },
+    el('h2', {}, '¿Cómo te llamás?'),
+    el('p', { class: 'ayuda' }, 'Para que Moni, la monedita de la app, te salude. Es opcional.'),
+    el('input', { class: 'campo', name: 'nombre', autocomplete: 'given-name', maxlength: 30, 'aria-label': 'Tu nombre' }));
+  form.replaceChildren(quien, ...grupos, meta,
     el('button', { class: 'boton boton-principal', type: 'submit' }, 'Listo, contar mi plata'));
   $('#pantalla-inicio').hidden = false;
 }
@@ -1015,8 +1039,9 @@ $('#form-inicio').addEventListener('submit', (e) => {
   const precio = leerMonto(datos.get('precio'));
   const metaMonto = leerMonto(datos.get('meta-monto'));
   estado.meta = metaMonto ? { monto: metaMonto, moneda: datos.get('meta-moneda') } : null;
+  estado.nombre = String(datos.get('nombre') ?? '').trim().slice(0, 30);
   for (const [clave, valor] of datos) {
-    if (clave === 'precio' || clave.startsWith('meta-')) continue;
+    if (clave === 'precio' || clave === 'nombre' || clave.startsWith('meta-')) continue;
     const monto = leerMonto(valor);
     if (!monto) continue;
     const [cuentaId, moneda] = clave.split('|');
@@ -1031,7 +1056,7 @@ $('#form-inicio').addEventListener('submit', (e) => {
   guardar();
   $('#pantalla-inicio').hidden = true;
   render();
-  avisar('¡Listo! Esta es tu plata.');
+  moni.presentarse();
 });
 
 // ---------- PIN ----------
@@ -1062,7 +1087,7 @@ async function teclaPin(t) {
   if (pinTexto.length < 4) return;
   const pin = pinTexto;
   if (pinModo === 'abrir') {
-    if (await hashPin(pin) === estado.pin) { $('#pantalla-pin').hidden = true; pinModo = null; }
+    if (await hashPin(pin) === estado.pin) { $('#pantalla-pin').hidden = true; pinModo = null; moni.presentarse(); }
     else { sacudir($('#pin-puntos')); pinTexto = ''; setTimeout(pintarPuntos, 300); }
   } else if (pinModo === 'nuevo') {
     pinPrimero = pin;
@@ -1137,6 +1162,44 @@ function moneda(sentido) {
   }
 })();
 
+// ---------- Moni, el bichito ----------
+const enInicio = () => !$('#vista-inicio').hidden;
+function frasesAhora() {
+  const t = totales(estado, cotSimple());
+  const hoy = new Date();
+  const hoyISO = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+  const v = variacion(estado, cot);
+  const gastado = estado.movimientos.filter((m) => m.tipo === 'gasto' && m.fecha === hoyISO && m.moneda === 'ARS').reduce((a, m) => a + m.monto, 0);
+  const prog = progresoMeta(t);
+  return frases({
+    hora: hoy.getHours(),
+    nombre: estado.nombre,
+    hayMovimientos: estado.movimientos.length > 0,
+    pagos: estado.pagos.filter((p) => pendiente(p)).map((p) => ({ nombre: p.nombre, monto: fmt(p.monto, p.moneda), dias: diasHasta(p.fecha) })),
+    vsAyer: v.vsAyer ? fmt(Math.abs(v.vsAyer)) : null,
+    subio: (v.vsAyer ?? 0) > 0,
+    progreso: prog,
+    meta: estado.meta ? fmt(estado.meta.monto, estado.meta.moneda) : null,
+    gastadoHoy: gastado ? fmt(gastado) : null,
+    diasRevision: estado.ultimaRevision ? Math.floor((Date.now() - estado.ultimaRevision) / 864e5) : null,
+    libreNegativo: estado.pagos.length > 0 && libre(estado).ARS < 0,
+  });
+}
+const moni = crearMoni($('#vista-inicio'), frasesAhora);
+
+$('#form-moni').elements.nombre.value = estado.nombre ?? '';
+$('#form-moni').elements.voz.value = preferenciaVoz() ? 'si' : 'no';
+$('#form-moni').addEventListener('submit', (e) => {
+  e.preventDefault();
+  estado.nombre = e.currentTarget.elements.nombre.value.trim().slice(0, 30);
+  guardar();
+  avisar(estado.nombre ? `Listo, Moni te va a decir ${estado.nombre}` : 'Listo, Moni te saluda sin nombre');
+});
+$('#form-moni').elements.voz.addEventListener('change', (e) => {
+  elegirVoz(e.target.value === 'si');
+  avisar(e.target.value === 'si' ? 'Moni va a hablar cuando lo toques' : 'Moni habla solo con globitos');
+});
+
 // ---------- Arranque ----------
 aplicarAnim();
 $('#animaciones').value = preferenciaAnim() ?? 'si';
@@ -1159,6 +1222,7 @@ $$('#lista-cuentas > li').forEach((n, i) => n.style.setProperty('--i', i + 2));
 irA(location.hash.slice(1), { animar: false });
 if (estado.pin) mostrarPin('abrir');
 if (!estado.configurado && !estado.movimientos.length) mostrarInicio();
+else if (!estado.pin) setTimeout(() => moni.presentarse(), 500);
 actualizarCotizacion();
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
