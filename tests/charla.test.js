@@ -42,3 +42,11 @@ test('la voz lee los montos como se dicen', () => {
   assert.equal(paraVoz('Tu caja ganó +$ 1.000'), 'Tu caja ganó 1.000 pesos');
   assert.equal(paraVoz('Perdiste −$ 2.600'), 'Perdiste 2.600 pesos');
 });
+
+test('Coin recuerda guardar una copia si nunca se guardó o pasaron 14 días', () => {
+  const textos = (d) => frases({ hora: 10, hayMovimientos: true, ...d }).map((f) => f.texto).join(' | ');
+  assert.match(textos({ diasCopia: null }), /Nunca guardaste una copia/);
+  assert.match(textos({ diasCopia: 20 }), /Hace 20 días que no guardás una copia/);
+  assert.doesNotMatch(textos({ diasCopia: 3 }), /copia/);
+  assert.doesNotMatch(frases({ hora: 10, hayMovimientos: false, diasCopia: null }).map((f) => f.texto).join(' '), /copia/);
+});

@@ -7,7 +7,7 @@ export function saludo(hora, nombre) {
 }
 
 // d: { hora, nombre, hayMovimientos, pagos:[{nombre, monto, dias}], vsAyer, subio,
-//      progreso (0..1 o null), meta, gastadoHoy, diasRevision, libreNegativo }
+//      progreso (0..1 o null), meta, gastadoHoy, diasRevision, diasCopia (null = nunca), libreNegativo }
 // Devuelve [{ texto, animo }] en orden: saludo, lo urgente, lo lindo, consejos.
 export function frases(d) {
   const lista = [{ texto: saludo(d.hora, d.nombre), animo: 'feliz' }];
@@ -48,6 +48,14 @@ export function frases(d) {
         ? '¿Revisamos los saldos con tus apps? Tocá "Revisar saldos", es un minuto.'
         : `Hace ${d.diasRevision} días que no revisás los saldos. ¿Le damos una mirada?`,
       animo: 'atento',
+    });
+  }
+  if (d.hayMovimientos && (d.diasCopia === null || d.diasCopia >= 14)) {
+    consejos.unshift({
+      texto: d.diasCopia === null
+        ? 'Nunca guardaste una copia de tu plata. Si el celu se rompe, se pierde todo. Andá a Ajustes → Copia de seguridad, es un toque.'
+        : `Hace ${d.diasCopia} días que no guardás una copia. ¿Guardamos una? Está en Ajustes → Copia de seguridad.`,
+      animo: 'preocupado',
     });
   }
   consejos.push({ texto: 'Tocame cuando quieras y te cuento otra cosa.', animo: 'feliz' });

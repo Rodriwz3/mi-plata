@@ -43,8 +43,7 @@ export function despertarAudio() {
 
 // Sonidos grabados de Mixkit (licencia libre para usar en apps), en public/sonidos/. Se cargan con el primer toque.
 const ARCHIVOS = ['toque', 'abrir', 'cerrar', 'monedas', 'monedas2', 'cerrojo',
-  'clic-metal', 'puerta-cierra', 'puerta-abre', 'bolsa', 'ok', 'pagado', 'festejo', 'error', 'borrar', 'boing',
-  'pop', 'vuelta', 'paso1', 'paso2', 'brillo'];
+  'puerta-cierra', 'puerta-abre', 'bolsa', 'ok', 'pagado', 'festejo', 'error', 'borrar'];
 const grabados = {};
 let cargando = false;
 function cargarGrabados() {
@@ -123,7 +122,6 @@ export const sonar = {
   // Teclado del monto: un "tic" cortito y muy bajito, apenas se nota (como el clic del teclado del iPhone).
   tecla() { ruido({ dur: 0.012, vol: 0.05, filtro: 3200 }); nota({ tipo: 'sine', f: 2100 + Math.random() * 150, dur: 0.018, vol: 0.02, ataque: 0.001 }); },
   toque() { tocar('toque', { vel: variar() }) || nota({ tipo: 'sine', f: 880, f2: 660, dur: 0.06, vol: 0.18 }); },
-  pestaña() { tocar('pestana', { vol: 0.7, vel: variar() }) || nota({ tipo: 'sine', f: 520, f2: 780, dur: 0.09, vol: 0.18 }); },
   abrir() { tocar('abrir', { vol: 0.7 }) || nota({ tipo: 'sine', f: 400, f2: 900, dur: 0.16, vol: 0.2 }); },
   cerrar() { tocar('cerrar', { vol: 0.7 }) || nota({ tipo: 'sine', f: 800, f2: 380, dur: 0.14, vol: 0.16 }); },
   // Gasto: monedas que se van.
@@ -138,15 +136,8 @@ export const sonar = {
   error() { tocar('error', { vol: 0.8 }) || nota({ tipo: 'square', f: 160, dur: 0.12, vol: 0.12 }); },
   ok() { tocar('ok') || nota({ tipo: 'sine', f: 660, dur: 0.1, vol: 0.2 }); },
   borrar() { tocar('borrar') || nota({ tipo: 'sine', f: 600, f2: 120, dur: 0.3, vol: 0.22 }); },
-  // Dial de la caja fuerte: clics de cerradura que giran.
-  dial() { if (!tocar('clic-metal', { vol: 0.7 })) return; tocar('cerrojo', { t: 0.3, vol: 0.7 }); },
+  // Candado del PIN: cerrojo metálico.
   candado() { tocar('cerrojo') || ruido({ dur: 0.03, vol: 0.3, filtro: 2200 }); },
-  // Coin
-  boing() { tocar('boing', { vel: variar() }) || nota({ tipo: 'sine', f: 220, f2: 660, dur: 0.18, vol: 0.28 }); },
-  pop() { tocar('pop', { vol: 0.5, vel: variar() }) || nota({ tipo: 'sine', f: 700, f2: 1100, dur: 0.07, vol: 0.14 }); },
-  ronquido() { nota({ tipo: 'sine', f: 110, f2: 90, dur: 0.6, vol: 0.12, ataque: 0.2 }); },
-  vuelta() { tocar('vuelta', { vel: variar() }) || nota({ tipo: 'sine', f: 300, f2: 1200, dur: 0.35, vol: 0.18 }); },
-  baile() { [392, 494, 587, 494, 392, 587].forEach((f, i) => nota({ tipo: 'triangle', f, t: i * 0.2, dur: 0.15, vol: 0.12 })); },
-  corre() { if (!grabados.paso1) return; for (let i = 0; i < 6; i++) tocar(i % 2 ? 'paso2' : 'paso1', { t: i * 0.13, vol: 0.5, vel: 1.4 }); },
+  // Festejo: campana de logro.
   festejo() { tocar('festejo') || moneda(0); },
 };

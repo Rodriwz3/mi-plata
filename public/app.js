@@ -3,7 +3,7 @@
 
 import {
   estadoInicial, nuevoMovimiento, leerMonto, saldos, totales, variacion, validarCopia,
-  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar,
+  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar, resumenMes, editarMovimiento, montoEditable,
   MONEDAS, EXTRANJERAS, SIMBOLO,
 } from './dinero.js';
 import { obtenerCotizaciones } from './cotizacion.js';
@@ -350,7 +350,47 @@ function renderGrafico() {
 const ICONO_MOV = { gasto: ['gasto', 'coral'], ingreso: ['ingreso', 'verde'], movimiento: ['movimiento', 'celeste'], ajuste: ['ajuste', 'gris'] };
 const NOMBRE_MOV = { gasto: 'Gasto', ingreso: 'Ingreso', movimiento: 'Movimiento', ajuste: 'Saldo inicial' };
 
+// ---------- Resumen del mes (arriba del historial) ----------
+const mesDe = (iso) => iso.slice(0, 7);
+let mesVista = null; // 'AAAA-MM'; null = el mes actual
+function moverMes(iso, delta) {
+  const [a, m] = iso.split('-').map(Number);
+  const d = new Date(a, m - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+function renderResumenMes() {
+  const caja = $('#resumen-mes');
+  const actual = mesDe(hoyISO());
+  const primero = estado.movimientos.filter((m) => m.tipo === 'gasto' || m.tipo === 'ingreso')
+    .reduce((min, m) => (mesDe(m.fecha) < min ? mesDe(m.fecha) : min), actual);
+  caja.hidden = !estado.movimientos.some((m) => m.tipo === 'gasto' || m.tipo === 'ingreso');
+  if (caja.hidden) return;
+  if (!mesVista || mesVista > actual || mesVista < primero) mesVista = actual;
+  const r = resumenMes(estado, mesVista);
+  const nombre = new Date(`${mesVista}-15T12:00:00`).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+  $('#mes-nombre').textContent = mesVista === actual ? `Este mes · ${nombre.split(' ')[0]}` : nombre;
+  $('#mes-antes').disabled = mesVista <= primero;
+  $('#mes-despues').disabled = mesVista >= actual;
+  const juntar = (bolsa) => MONEDAS.filter((m) => bolsa[m]).map((m) => fmt(bolsa[m], m)).join(' + ') || fmt(0);
+  $('#mes-gastado').textContent = juntar(r.gastado);
+  $('#mes-entro').textContent = juntar(r.entro);
+  const max = r.categorias[0]?.total ?? 0;
+  $('#mes-rubros').replaceChildren(...(r.categorias.length
+    ? r.categorias.map((c) => {
+      const barra = el('span', { class: 'rubro-barra' }, el('i', {}));
+      barra.firstChild.style.width = `${Math.max(4, (c.total / max) * 100)}%`;
+      return el('li', {},
+        el('span', { class: 'rubro-nombre' }, c.nombre, c.veces > 1 ? el('small', {}, ` ×${c.veces}`) : null),
+        el('span', { class: 'rubro-monto' }, fmt(c.total)),
+        barra);
+    })
+    : [el('li', { class: 'ayuda' }, 'Este mes no anotaste gastos en pesos.')]));
+}
+$('#mes-antes').addEventListener('click', () => { mesVista = moverMes(mesVista, -1); renderResumenMes(); });
+$('#mes-despues').addEventListener('click', () => { mesVista = moverMes(mesVista, 1); renderResumenMes(); });
+
 function renderHistorial() {
+  renderResumenMes();
   const cont = $('#historial');
   const movs = [...estado.movimientos].reverse()
     .sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora));
@@ -387,7 +427,7 @@ function filaMovimiento(m) {
   }
   const cambio = m.tipo === 'movimiento' && m.monedaDestino !== m.moneda
     ? el('span', { class: 'chico' }, `→ ${fmt(m.montoDestino, m.monedaDestino)} (a ${fmt(m.monto / m.montoDestino)})`) : null;
-  return el('button', { type: 'button', class: `mov ${m.retiroCaja ? 'retiro' : ''} ${m.id === resaltar.mov ? 'nuevo' : ''}`, onclick: () => borrarMovimiento(m) },
+  return el('button', { type: 'button', class: `mov ${m.retiroCaja ? 'retiro' : ''} ${m.id === resaltar.mov ? 'nuevo' : ''}`, onclick: () => abrirMovimiento(m) },
     m.retiroCaja ? tile('candado', 'coral', 'tile-chico') : tile(...ICONO_MOV[m.tipo], 'tile-chico'),
     el('span', { class: 'mov-texto' },
       el('span', { class: 'mov-nota' }, m.nota || NOMBRE_MOV[m.tipo]),
@@ -401,11 +441,11 @@ function renderAjustes() {
   const usadas = new Set(estado.movimientos.flatMap((m) => [m.cuenta, m.destino]));
   lista.replaceChildren(...estado.cuentas.map((c) => el('li', {},
     el('span', { class: 'con-tile' }, tile(c.icono, c.color, 'tile-chico'), c.nombre),
-    c.tipo === 'caja' ? el('small', { class: 'ayuda' }, 'No se toca') : [
+    c.tipo === 'caja' ? el('small', { class: 'ayuda' }, 'No se toca') : el('span', { class: 'acciones-cuenta' },
       el('button', { class: 'mini', type: 'button', onclick: () => cambiarTipo(c) }, c.tipo === 'fisico' ? 'En la mano' : 'Virtual'),
       el('button', { class: 'mini', type: 'button', onclick: () => renombrar(c) }, 'Nombre'),
-      el('button', { class: 'mini', type: 'button', disabled: usadas.has(c.id), title: usadas.has(c.id) ? 'Tiene movimientos' : null, onclick: () => borrarCuenta(c) }, 'Borrar'),
-    ])));
+      el('button', { class: 'mini', type: 'button', disabled: usadas.has(c.id), title: usadas.has(c.id) ? 'No se puede borrar: tiene movimientos' : null, onclick: () => borrarCuenta(c) }, 'Borrar'),
+    ))));
 
   const fn = $('#form-moni').elements.nombre;
   if (document.activeElement !== fn) fn.value = estado.nombre ?? '';
@@ -769,6 +809,42 @@ $('#sacar-caja').addEventListener('click', () => {
 });
 
 // ---------- Acciones sobre datos ----------
+// ---------- Editar un movimiento (al tocarlo en el historial) ----------
+let movEditando = null;
+function abrirMovimiento(m) {
+  movEditando = m;
+  const f = $('#form-mov-editar');
+  $('#mov-titulo').textContent = m.nota || NOMBRE_MOV[m.tipo];
+  const donde = m.tipo === 'movimiento' ? `${nombreCuenta(m.cuenta)} → ${nombreCuenta(m.destino)}` : nombreCuenta(m.cuenta);
+  $('#mov-detalle').textContent = `${NOMBRE_MOV[m.tipo]} · ${donde} · ${fechaLarga(m.fecha, { day: 'numeric', month: 'long' })}, ${m.hora}`;
+  const editable = montoEditable(m);
+  $('#mov-etiqueta-monto').hidden = !editable;
+  $('#mov-aviso-monto').hidden = editable || m.tipo === 'ajuste';
+  f.elements.monto.value = editable ? nf.format(m.monto) : '';
+  f.elements.nota.value = m.nota ?? '';
+  sonar.abrir();
+  $('#dialog-mov').showModal();
+}
+$('#mov-cancelar').addEventListener('click', () => { sonar.cerrar(); $('#dialog-mov').close(); });
+$('#mov-borrar').addEventListener('click', () => { $('#dialog-mov').close(); if (movEditando) borrarMovimiento(movEditando); });
+$('#form-mov-editar').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const m = movEditando;
+  if (!m || !$('#dialog-mov').open) return;
+  const f = e.target;
+  let monto = null;
+  if (montoEditable(m)) {
+    monto = leerMonto(f.elements.monto.value);
+    if (!monto) { sacudir(f.elements.monto); avisar('Poné un monto mayor a cero'); return; }
+  }
+  editarMovimiento(estado, m.id, { monto, nota: f.elements.nota.value });
+  guardar();
+  $('#dialog-mov').close();
+  render();
+  sonar.ok();
+  avisar('Movimiento corregido');
+});
+
 async function borrarMovimiento(m) {
   const r = await preguntar({
     titulo: '¿Borrar este movimiento?',
@@ -1254,6 +1330,7 @@ function frasesAhora() {
     meta: estado.meta ? fmt(estado.meta.monto, estado.meta.moneda) : null,
     gastadoHoy: gastado ? fmt(gastado) : null,
     diasRevision: estado.ultimaRevision ? Math.floor((Date.now() - estado.ultimaRevision) / 864e5) : null,
+    diasCopia: estado.ultimaCopia ? Math.floor((Date.now() - estado.ultimaCopia) / 864e5) : null,
     libreNegativo: estado.pagos.length > 0 && libre(estado).ARS < 0,
   });
 }

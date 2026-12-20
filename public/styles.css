@@ -780,3 +780,27 @@ body.calmo *, body.calmo *::before, body.calmo *::after { animation-duration: .0
 body.calmo .lluvia, body.calmo .rayos, body.calmo .estrellita { display: none; }.rapidos { margin: -4px 0 12px; }
 .rapidos .chip { font-size: 14px; padding: 6px 12px; font-weight: 500; }
 .probar-sonidos { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }
+
+/* Ajustes → Cuentas: el nombre se lee entero y los botones bajan a otra línea si no entran. */
+.lista-ajustes li { flex-wrap: wrap; row-gap: 8px; }
+.lista-ajustes li > span.con-tile { flex: 1 1 140px; }
+.lista-ajustes li > span.acciones-cuenta { display: flex; flex: 0 0 auto; gap: 6px; margin-left: auto; }
+.mini:disabled { opacity: .4; cursor: not-allowed; }
+.mini:disabled:active { transform: none; }
+
+/* Resumen del mes */
+.resumen-mes { margin-bottom: 16px; }
+.resumen-cabeza { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.resumen-cabeza h2 { margin: 0; font-size: 17px; text-align: center; flex: 1; }
+.resumen-cabeza h2::first-letter { text-transform: uppercase; }
+.flecha { width: 36px; height: 36px; padding: 0; font-size: 20px; line-height: 1; }
+.resumen-numeros { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.resumen-numeros p { margin: 0; display: grid; gap: 2px; }
+.resumen-numeros span { font-size: 13px; color: var(--tinta-suave); }
+.resumen-numeros strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+.rubros { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rubros li:not(.ayuda) { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 14px; }
+.rubro-nombre small { color: var(--tinta-suave); }
+.rubro-monto { font-variant-numeric: tabular-nums; font-weight: 600; }
+.rubro-barra { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--tinta-suave) 15%, transparent); overflow: hidden; }
+.rubro-barra i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--laton), color-mix(in srgb, var(--laton) 60%, var(--rojo))); transition: width .5s ease; }

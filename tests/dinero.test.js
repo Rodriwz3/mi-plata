@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   estadoInicial, leerMonto, saldos, totales, variacion, validarCopia, nuevoMovimiento,
   nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar, COLORES,
+  resumenMes, editarMovimiento,
 } from '../public/dinero.js';
 
 const COT = { USD: { hoy: 1624, ayer: 1610 }, EUR: { hoy: 1900, ayer: 1900 } };
@@ -201,4 +202,49 @@ test('las cuentas usan íconos propios (no emojis) y las copias viejas se migran
   ] });
   assert.deepEqual(vieja.cuentas.map((c) => c.icono), ['billete', 'banco', 'monedas', 'caja']);
   assert.ok(vieja.cuentas.every((c) => COLORES.includes(c.color)));
+});
+
+test('resumen del mes: suma gastos e ingresos del mes y agrupa por nota', () => {
+  const e = con([
+    { tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 5000, nota: 'Súper' },
+    { tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 3000, nota: 'súper ' },
+    { tipo: 'gasto', cuenta: 'efectivo', moneda: 'ARS', monto: 2000, nota: '' },
+    { tipo: 'gasto', cuenta: 'brubank', moneda: 'USD', monto: 10, nota: 'Netflix' },
+    { tipo: 'ingreso', cuenta: 'mercadopago', moneda: 'ARS', monto: 60000, nota: 'Sueldo' },
+    { tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 999, nota: 'Otro mes', fecha: '2026-11-30' },
+  ]);
+  const r = resumenMes(e, '2026-12');
+  assert.equal(r.gastado.ARS, 10000);
+  assert.equal(r.gastado.USD, 10);
+  assert.equal(r.entro.ARS, 60000);
+  assert.deepEqual(r.categorias.map((c) => [c.nombre, c.total, c.veces]), [['Súper', 8000, 2], ['Sin nota', 2000, 1]]);
+  assert.equal(resumenMes(e, '2026-11').gastado.ARS, 999);
+  assert.equal(resumenMes(e, '2026-10').categorias.length, 0);
+});
+
+test('resumen del mes: más de 6 rubros se juntan en "Otros"', () => {
+  const e = con('abcdefgh'.split('').map((n, i) => ({ tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 100 * (8 - i), nota: n })));
+  const r = resumenMes(e, '2026-12');
+  assert.equal(r.categorias.length, 6);
+  assert.deepEqual(r.categorias.at(-1), { nombre: 'Otros', total: 600, veces: 3 });
+});
+
+test('editar un movimiento cambia monto y nota, sin tocar los movimientos con cambio de moneda', () => {
+  const e = con([
+    { tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 5000, nota: 'Súper' },
+    { tipo: 'movimiento', cuenta: 'brubank', destino: 'efectivo', moneda: 'ARS', monto: 1000 },
+    { tipo: 'movimiento', cuenta: 'brubank', destino: 'caja', moneda: 'ARS', monto: 165000, monedaDestino: 'USD', montoDestino: 100 },
+  ]);
+  const [g, mv, cambio] = e.movimientos;
+  assert.equal(editarMovimiento(e, g.id, { monto: 5500, nota: '  Verdulería ' }), true);
+  assert.equal(g.monto, 5500);
+  assert.equal(g.nota, 'Verdulería');
+  editarMovimiento(e, mv.id, { monto: 2000 });
+  assert.equal(mv.montoDestino, 2000);
+  editarMovimiento(e, cambio.id, { monto: 1, nota: 'Dólares' });
+  assert.equal(cambio.monto, 165000);
+  assert.equal(cambio.nota, 'Dólares');
+  assert.equal(editarMovimiento(e, g.id, { monto: 0 }), false);
+  assert.equal(g.monto, 5500);
+  assert.equal(editarMovimiento(e, 'no-existe', { nota: 'x' }), false);
 });

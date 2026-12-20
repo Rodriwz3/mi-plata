@@ -1,7 +1,7 @@
 // Service worker: guarda una copia de la app para que abra sin internet.
 // Solo maneja archivos de la app; la cotización del Banco Central va directo a internet.
 
-const CACHE = 'mi-plata-v16';
+const CACHE = 'mi-plata-v17';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -19,7 +19,6 @@ const ARCHIVOS = [
   './sonidos/monedas.mp3',
   './sonidos/monedas2.mp3',
   './sonidos/cerrojo.mp3',
-  './sonidos/clic-metal.mp3',
   './sonidos/puerta-cierra.mp3',
   './sonidos/puerta-abre.mp3',
   './sonidos/bolsa.mp3',
@@ -28,12 +27,6 @@ const ARCHIVOS = [
   './sonidos/festejo.mp3',
   './sonidos/error.mp3',
   './sonidos/borrar.mp3',
-  './sonidos/boing.mp3',
-  './sonidos/pop.mp3',
-  './sonidos/vuelta.mp3',
-  './sonidos/paso1.mp3',
-  './sonidos/paso2.mp3',
-  './sonidos/brillo.mp3',
   './coin/clasico-saluda.webp',
   './coin/clasico-salta.webp',
   './coin/clasico-piensa.webp',
@@ -70,6 +63,7 @@ const ARCHIVOS = [
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/icon-maskable.png',
 ];
 
 self.addEventListener('install', (evento) => {

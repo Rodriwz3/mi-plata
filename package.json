@@ -9,8 +9,8 @@
     "start": "node server.js",
     "red": "node server.js --red",
     "test": "node --test tests/*.test.js",
-    "iconos": "node herramientas/generar-iconos.js",
-    "check": "node --check server.js && node --check public/app.js && node --check public/dinero.js && node --check public/cotizacion.js && node --check public/iconos.js && node --check public/charla.js && node --check public/bichito.js && node --check public/sonidos.js && node --check public/sw.js && node --check herramientas/generar-iconos.js"
+    "iconos": "python herramientas/iconos-coin.py",
+    "check": "node --check server.js && node --check public/app.js && node --check public/dinero.js && node --check public/cotizacion.js && node --check public/iconos.js && node --check public/charla.js && node --check public/bichito.js && node --check public/sonidos.js && node --check public/sw.js"
   },
   "engines": {
     "node": ">=22"

@@ -142,6 +142,18 @@
     <!-- HISTORIAL -->
     <section class="vista" id="vista-historial" data-vista="historial" hidden>
       <h1 class="titulo">Movimientos</h1>
+      <section class="panel resumen-mes" id="resumen-mes" hidden>
+        <div class="resumen-cabeza">
+          <button type="button" class="mini flecha" id="mes-antes" aria-label="Mes anterior">‹</button>
+          <h2 id="mes-nombre"></h2>
+          <button type="button" class="mini flecha" id="mes-despues" aria-label="Mes siguiente">›</button>
+        </div>
+        <div class="resumen-numeros">
+          <p><span>Gastaste</span><strong class="baja" id="mes-gastado"></strong></p>
+          <p><span>Entró</span><strong class="sube" id="mes-entro"></strong></p>
+        </div>
+        <ul class="rubros" id="mes-rubros"></ul>
+      </section>
       <div id="historial"></div>
     </section>
 
@@ -325,6 +337,22 @@
         <button class="boton boton-principal" type="submit">Guardar</button>
       </div>
       <button class="boton boton-peligro borrar-pago" type="button" id="pago-borrar" hidden>Borrar este pago</button>
+    </form>
+  </dialog>
+
+  <!-- EDITAR UN MOVIMIENTO -->
+  <dialog class="modal" id="dialog-mov">
+    <form method="dialog" class="modal-cuerpo" id="form-mov-editar">
+      <h2 id="mov-titulo">Movimiento</h2>
+      <p class="ayuda" id="mov-detalle"></p>
+      <label class="campo-etiqueta" id="mov-etiqueta-monto">Monto<input class="campo" name="monto" inputmode="decimal" autocomplete="off"></label>
+      <p class="ayuda" id="mov-aviso-monto" hidden>En un cambio de moneda el monto no se edita: borralo y cargalo de nuevo.</p>
+      <label class="campo-etiqueta">Nota<input class="campo" name="nota" maxlength="120" autocomplete="off" placeholder="¿En qué?"></label>
+      <div class="hoja-acciones">
+        <button class="boton boton-suave" type="button" id="mov-cancelar">Cancelar</button>
+        <button class="boton boton-principal" type="submit">Guardar</button>
+      </div>
+      <button class="boton boton-peligro borrar-pago" type="button" id="mov-borrar">Borrar este movimiento</button>
     </form>
   </dialog>
 

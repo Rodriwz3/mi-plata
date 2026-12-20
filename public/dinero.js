@@ -326,3 +326,55 @@ export function aRevisar(estado) {
   const orden = [...estado.cuentas.filter((c) => c.tipo !== 'caja'), ...estado.cuentas.filter((c) => c.tipo === 'caja')];
   return orden.flatMap((c) => MONEDAS.filter((m) => m === 'ARS' || s[c.id]?.[m]).map((m) => ({ cuenta: c.id, moneda: m, saldo: s[c.id]?.[m] ?? 0 })));
 }
+
+// Resumen de un mes ('AAAA-MM'): cuánto se gastó y entró por moneda, y en qué se fue la plata
+// (gastos en pesos agrupados por nota; más de 6 rubros → los chicos van a "Otros").
+export function resumenMes(estado, mes) {
+  const delMes = estado.movimientos.filter((m) => m.fecha.startsWith(`${mes}-`));
+  const gastos = delMes.filter((m) => m.tipo === 'gasto');
+  const ingresos = delMes.filter((m) => m.tipo === 'ingreso');
+  const gastado = {};
+  const entro = {};
+  for (const mon of MONEDAS) {
+    gastado[mon] = redondear(gastos.filter((m) => m.moneda === mon).reduce((s, m) => s + m.monto, 0));
+    entro[mon] = redondear(ingresos.filter((m) => m.moneda === mon).reduce((s, m) => s + m.monto, 0));
+  }
+  const grupos = new Map();
+  for (const m of gastos.filter((x) => x.moneda === 'ARS')) {
+    const nombre = (m.nota ?? '').trim() || 'Sin nota';
+    const clave = nombre.toLocaleLowerCase('es');
+    const g = grupos.get(clave) ?? { nombre: nombre.charAt(0).toLocaleUpperCase('es') + nombre.slice(1), total: 0, veces: 0 };
+    g.total += m.monto;
+    g.veces += 1;
+    grupos.set(clave, g);
+  }
+  let categorias = [...grupos.values()].sort((a, b) => b.total - a.total);
+  if (categorias.length > 6) {
+    const resto = categorias.slice(5);
+    categorias = [...categorias.slice(0, 5), {
+      nombre: 'Otros', total: resto.reduce((s, c) => s + c.total, 0), veces: resto.reduce((s, c) => s + c.veces, 0),
+    }];
+  }
+  for (const c of categorias) c.total = redondear(c.total);
+  return { gastado, entro, categorias };
+}
+
+// Corrige un movimiento ya cargado. El monto se cambia en gastos, ingresos y movimientos en la
+// misma moneda; en un cambio de moneda o un ajuste solo se cambia la nota. Devuelve si lo cambió.
+export function editarMovimiento(estado, id, { monto, nota } = {}) {
+  const m = estado.movimientos.find((x) => x.id === id);
+  if (!m) return false;
+  if (monto != null) {
+    if (!(monto > 0)) return false;
+    if (montoEditable(m)) {
+      m.monto = redondear(monto);
+      if (m.tipo === 'movimiento') m.montoDestino = m.monto;
+    }
+  }
+  if (nota != null) m.nota = String(nota).trim().slice(0, 120);
+  return true;
+}
+
+export function montoEditable(m) {
+  return m.tipo === 'gasto' || m.tipo === 'ingreso' || (m.tipo === 'movimiento' && m.monedaDestino === m.moneda);
+}
