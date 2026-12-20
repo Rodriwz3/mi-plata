@@ -46,3 +46,7 @@ plata que no se toca (sobre todo dólares), con una meta (ej. US$5.000).
   Esa plata queda apartada: el número grande pasa a ser **Libre para gastar** = disponible − apartado.
   "Pagar" lo registra como gasto desde la cuenta elegida. Un mensual pagado queda "Pagado ✓" y se
   vuelve a apartar 15 días antes del próximo vencimiento (decisión de Claude, para que pagar no baje lo libre).
+- **Por pagar con cuotas:** "faltan N cuotas"; cada pago descuenta una y la última lo quita. Botones rápidos (Tarjeta, Gimnasio, Netflix…).
+- **Movimiento:** entrada escalonada al abrir, pestañas que entran, cuentas que se iluminan al gastar/cobrar,
+  moneda que cae en la caja fuerte (o sale al retirar), números que cuentan, tilde al pagar.
+  Ajustes → Animaciones: como diga el celular / siempre / nunca (si el iPhone tiene "Reducir movimiento", por defecto no se mueve).

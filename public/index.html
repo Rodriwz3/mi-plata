@@ -137,6 +137,14 @@
         <button class="boton boton-suave" type="button" id="pin-sacar">Sacar PIN</button>
       </div>
 
+      <h2 class="subtitulo">Animaciones</h2>
+      <p class="ayuda">Si tu celular tiene activado "Reducir movimiento", la app no se mueve salvo que elijas "Siempre".</p>
+      <select class="campo" id="animaciones" aria-label="Animaciones">
+        <option value="celu">Como diga el celular</option>
+        <option value="si">Siempre</option>
+        <option value="no">Nunca</option>
+      </select>
+
       <h2 class="subtitulo">Copia de seguridad</h2>
       <p class="ayuda" id="copia-estado"></p>
       <div class="fila-botones">
@@ -230,6 +238,7 @@
     <form method="dialog" class="modal-cuerpo" id="form-pago">
       <h2 id="pago-titulo">Nuevo pago</h2>
       <p>Esa plata queda apartada hasta que la pagues.</p>
+      <div class="fila-chips rapidos" id="pagos-rapidos"></div>
       <label class="campo-etiqueta">¿Qué tenés que pagar?<input class="campo" name="nombre" maxlength="40" autocomplete="off" placeholder="Ej: gimnasio, inglés" required></label>
       <div class="dos-campos">
         <label class="campo-etiqueta">Monto<input class="campo" name="monto" inputmode="decimal" autocomplete="off" required></label>
@@ -237,6 +246,7 @@
       </div>
       <label class="campo-etiqueta">¿Para cuándo? (opcional)<input class="campo" name="fecha" type="date"></label>
       <label class="tilde"><input type="checkbox" name="mensual"> Se repite todos los meses</label>
+      <label class="campo-etiqueta">¿Es en cuotas? ¿Cuántas faltan? (opcional)<input class="campo" name="cuotas" inputmode="numeric" autocomplete="off" placeholder="Ej: tarjeta en 6 cuotas → 6"></label>
       <div class="hoja-acciones">
         <button class="boton boton-suave" type="button" id="pago-cancelar">Cancelar</button>
         <button class="boton boton-principal" type="submit">Guardar</button>

@@ -156,3 +156,18 @@ test('validarCopia conserva los pagos y tolera copias viejas sin pagos', () => {
   assert.deepEqual(validarCopia({ version: 1, cuentas: [], movimientos: [] }).pagos, []);
   assert.equal(validarCopia({ version: 1, cuentas: [], movimientos: [], pagos: [{ nombre: 'x', monto: 'mucho' }] }), null);
 });
+
+test('cuotas: cada pago descuenta una y al terminar desaparece', () => {
+  const e = con([{ tipo: 'ajuste', cuenta: 'brubank', moneda: 'ARS', monto: 100000 }]);
+  const tarjeta = nuevoPago({ nombre: 'Tarjeta (zapatillas)', monto: 25000, moneda: 'ARS', fecha: '2026-12-10', cuotas: 2 });
+  assert.equal(tarjeta.mensual, true); // con cuotas siempre es mensual
+  e.pagos.push(tarjeta);
+  pagar(e, tarjeta.id, { cuenta: 'brubank', fecha: '2026-12-10' });
+  assert.equal(tarjeta.cuotas, 1);
+  assert.equal(tarjeta.fecha, '2027-01-10');
+  pagar(e, tarjeta.id, { cuenta: 'brubank', fecha: '2027-01-10' });
+  assert.equal(e.pagos.length, 0);
+  assert.equal(saldos(e).brubank.ARS, 50000);
+  assert.equal(nuevoPago({ nombre: 'x', monto: 1, moneda: 'ARS', cuotas: 0 }).cuotas, null);
+  assert.equal(nuevoPago({ nombre: 'x', monto: 1, moneda: 'ARS', cuotas: 'abc' }).cuotas, null);
+});

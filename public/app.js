@@ -45,7 +45,16 @@ function fmt(n, moneda = 'ARS', { signo = false } = {}) {
   const s = n < 0 ? '−' : signo && n > 0 ? '+' : '';
   return `${s}${SIMBOLO[moneda]} ${nf.format(Math.abs(n))}`;
 }
-const reducido = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Animaciones: 'si' (siempre), 'no' (nunca) o lo que diga el celular (Reducir movimiento).
+const CLAVE_ANIM = 'mi-plata-animaciones';
+function preferenciaAnim() { try { return localStorage.getItem(CLAVE_ANIM); } catch { return null; } }
+function reducido() {
+  const p = preferenciaAnim();
+  if (p === 'si') return false;
+  if (p === 'no') return true;
+  return matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function aplicarAnim() { document.body.classList.toggle('calmo', reducido()); }
 
 function fechaLarga(iso, opciones = { weekday: 'long', day: 'numeric', month: 'long' }) {
   return new Date(`${iso}T12:00:00`).toLocaleDateString('es-AR', opciones);
@@ -65,6 +74,19 @@ function avisar(texto) {
   temporizadorAviso = setTimeout(() => a.classList.remove('visible'), 2600);
 }
 
+// Vuelve a disparar una animación CSS aunque la clase ya estuviera puesta.
+function reanimar(nodo, clase) {
+  if (!nodo || reducido()) return;
+  nodo.classList.remove(clase);
+  void nodo.offsetWidth;
+  nodo.classList.add(clase);
+  nodo.addEventListener('animationend', () => nodo.classList.remove(clase), { once: true });
+}
+
+// Qué se acaba de tocar, para que esa parte "se mueva" en el próximo dibujo.
+const resaltar = { cuentas: new Map(), mov: null, pago: null };
+function limpiarResaltado() { resaltar.cuentas.clear(); resaltar.mov = null; resaltar.pago = null; }
+
 function sacudir(nodo) {
   nodo.classList.remove('sacudir');
   void nodo.offsetWidth;
@@ -77,6 +99,7 @@ function animarNumero(nodo, valor, formato) {
   const anterior = nodo._valor ?? 0;
   nodo._valor = valor;
   if (valor == null || reducido() || anterior === valor) { nodo.textContent = formato(valor); return; }
+  reanimar(nodo, 'late');
   const inicio = performance.now();
   const duracion = 700;
   cancelAnimationFrame(nodo._anim);
@@ -178,7 +201,7 @@ function renderInicio() {
     const b = s[c.id];
     const montos = MONEDAS.filter((m) => b[m] || m === 'ARS').map((m, i) => el('span', { class: `${i ? 'chico' : ''} ${b[m] < 0 ? 'negativo' : ''}` }, fmt(b[m], m)));
     return el('li', {},
-      el('button', { class: 'cuenta', type: 'button', onclick: () => corregirSaldo(c.id), 'aria-label': `${c.nombre}: corregir saldo` },
+      el('button', { class: `cuenta ${resaltar.cuentas.has(c.id) ? `flash-${resaltar.cuentas.get(c.id)}` : ''}`, type: 'button', onclick: () => corregirSaldo(c.id), 'aria-label': `${c.nombre}: corregir saldo` },
         el('span', { class: 'cuenta-icono', 'aria-hidden': 'true' }, c.icono),
         el('span', {}, el('span', { class: 'cuenta-nombre' }, c.nombre), el('span', { class: 'cuenta-tipo' }, c.tipo === 'fisico' ? 'En la mano' : 'Virtual')),
         el('span', { class: 'cuenta-montos' }, montos)));
@@ -201,8 +224,8 @@ function renderInicio() {
 function textoCuando(p) {
   const d = diasHasta(p.fecha);
   if (!pendiente(p)) return [`Pagado ✓ · el próximo es el ${fechaLarga(p.fecha, { day: 'numeric', month: 'long' })}`, 'pagado'];
-  if (d == null) return [p.mensual ? 'Todos los meses' : 'Sin fecha', ''];
-  const rep = p.mensual ? ' · todos los meses' : '';
+  const rep = p.cuotas != null ? (p.cuotas === 1 ? ' · última cuota' : ` · faltan ${p.cuotas} cuotas`) : p.mensual ? ' · todos los meses' : '';
+  if (d == null) return [rep ? rep.slice(3).replace(/^./, (c) => c.toUpperCase()) : 'Sin fecha', ''];
   if (d < 0) return [`Venció hace ${-d} ${d === -1 ? 'día' : 'días'}${rep}`, 'vencido'];
   if (d === 0) return [`Hoy${rep}`, 'urgente'];
   if (d === 1) return [`Mañana${rep}`, 'urgente'];
@@ -219,7 +242,7 @@ function renderPagos() {
   const orden = [...estado.pagos].sort((a, b) => (pendiente(b) - pendiente(a)) || (a.fecha ?? '9999').localeCompare(b.fecha ?? '9999'));
   lista.replaceChildren(...orden.map((p) => {
     const [cuando, clase] = textoCuando(p);
-    return el('li', { class: 'pago' },
+    return el('li', { class: `pago ${p.id === resaltar.pago ? 'recien' : ''}` },
       el('button', { type: 'button', class: 'pago-info', onclick: () => abrirPago(p), 'aria-label': `Editar ${p.nombre}` },
         el('span', { class: 'pago-nombre' }, p.nombre),
         el('span', { class: `pago-cuando ${clase}` }, cuando)),
@@ -340,7 +363,7 @@ function filaMovimiento(m) {
   }
   const cambio = m.tipo === 'movimiento' && m.monedaDestino !== m.moneda
     ? el('span', { class: 'chico' }, `→ ${fmt(m.montoDestino, m.monedaDestino)} (a ${fmt(m.monto / m.montoDestino)})`) : null;
-  return el('button', { type: 'button', class: `mov ${m.retiroCaja ? 'retiro' : ''}`, onclick: () => borrarMovimiento(m) },
+  return el('button', { type: 'button', class: `mov ${m.retiroCaja ? 'retiro' : ''} ${m.id === resaltar.mov ? 'nuevo' : ''}`, onclick: () => borrarMovimiento(m) },
     el('span', { class: 'mov-icono', 'aria-hidden': 'true' }, ICONO_MOV[m.tipo]),
     el('span', { class: 'mov-texto' },
       el('span', { class: 'mov-nota' }, m.nota || NOMBRE_MOV[m.tipo]),
@@ -387,11 +410,18 @@ function renderAjustes() {
 const VISTAS = ['inicio', 'caja', 'historial', 'ajustes'];
 function irA(vista, { animar = true } = {}) {
   if (!VISTAS.includes(vista)) vista = 'inicio';
+  const antes = $$('.vista').find((v) => !v.hidden)?.dataset.vista;
   for (const s of $$('.vista')) s.hidden = s.dataset.vista !== vista;
+  if (animar && antes !== vista) reanimar($(`#vista-${vista}`), 'entrando');
   for (const b of $$('.tabs [data-ir]')) b.classList.toggle('activa', b.dataset.ir === vista);
   if (location.hash.slice(1) !== vista) history.replaceState(null, '', `#${vista}`);
   window.scrollTo(0, 0);
-  if (vista === 'caja' && animar && !reducido()) {
+  if (vista === 'caja' && animar) animarDial();
+}
+
+function animarDial() {
+  if (reducido()) return;
+  {
     const p = $('#dial-perilla');
     p.classList.remove('gira');
     void p.getBoundingClientRect();
@@ -473,6 +503,7 @@ function abrirHoja(opciones = {}) {
   $('#campo-precio').value = '';
   renderHoja();
   $('#hoja').showModal();
+  $('#boton-mas').classList.add('abierto');
 }
 
 function textoVisor(texto) {
@@ -562,6 +593,7 @@ function tecla(t) {
     hoja.texto = hoja.texto === '0' ? t : hoja.texto + t;
   }
   renderHoja();
+  reanimar($('#visor-monto'), 'pop');
 }
 $$('#teclado button').forEach((b) => b.addEventListener('click', () => tecla(b.textContent)));
 $$('#segmentos button').forEach((b) => b.addEventListener('click', () => {
@@ -573,6 +605,7 @@ $$('#segmentos button').forEach((b) => b.addEventListener('click', () => {
   renderHoja();
 }));
 $('#hoja-cancelar').addEventListener('click', () => $('#hoja').close());
+$('#hoja').addEventListener('close', () => $('#boton-mas').classList.remove('abierto'));
 $('#boton-mas').addEventListener('click', () => abrirHoja());
 document.addEventListener('keydown', (e) => {
   if (!$('#hoja').open || e.target.matches('input, textarea, select')) return;
@@ -633,14 +666,19 @@ async function guardarHoja() {
     datos.nota = motivo;
   }
 
-  estado.movimientos.push(nuevoMovimiento(datos));
+  const nuevo = nuevoMovimiento(datos);
+  estado.movimientos.push(nuevo);
   guardar();
   if ($('#hoja').open) $('#hoja').close();
+  resaltar.mov = nuevo.id;
+  resaltar.cuentas.set(hoja.cuenta, tipo === 'ingreso' ? 'sube' : 'baja');
+  if (tipo === 'movimiento') resaltar.cuentas.set(hoja.destino, 'sube');
   render();
+  limpiarResaltado();
 
   const queda = saldos(estado)[hoja.cuenta]?.[hoja.moneda] ?? 0;
-  if (tipo === 'movimiento' && hoja.destino === 'caja') { avisar('Guardado en la caja fuerte 🔒'); irA('caja'); }
-  else if (datos.retiroCaja) avisar('Retiro anotado. Quedó marcado en rojo.');
+  if (tipo === 'movimiento' && hoja.destino === 'caja') { avisar('Guardado en la caja fuerte 🔒'); irA('caja', { animar: false }); moneda('entra'); }
+  else if (datos.retiroCaja) { avisar('Retiro anotado. Quedó marcado en rojo.'); irA('caja', { animar: false }); moneda('sale'); }
   else if (tipo === 'gasto') avisar(`Listo. Te quedan ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}`);
   else if (tipo === 'ingreso') avisar(`Entró. Ahora tenés ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}`);
   else avisar('Plata movida');
@@ -756,6 +794,7 @@ $('#borrar-todo').addEventListener('click', async () => {
 
 // ---------- Pagos que se vienen ----------
 let pagoEditando = null;
+const PAGOS_RAPIDOS = ['Tarjeta', 'Gimnasio', 'Inglés', 'Alquiler', 'Celular', 'Internet', 'Netflix', 'Spotify', 'YouTube', 'iCloud'];
 
 function abrirPago(p = null) {
   pagoEditando = p;
@@ -769,7 +808,13 @@ function abrirPago(p = null) {
     f.elements.moneda.value = p.moneda;
     f.elements.fecha.value = p.fecha ?? '';
     f.elements.mensual.checked = p.mensual;
+    f.elements.cuotas.value = p.cuotas ?? '';
   }
+  chips('#pagos-rapidos', PAGOS_RAPIDOS.map((n) => [n, n]), null, (n) => {
+    f.elements.nombre.value = n;
+    if (n !== 'Otro') f.elements.mensual.checked = true;
+    (f.elements.monto.value ? f.elements.fecha : f.elements.monto).focus();
+  });
   $('#dialog-pago').showModal();
 }
 
@@ -781,7 +826,10 @@ $('#form-pago').addEventListener('submit', (e) => {
   const monto = leerMonto(f.monto.value);
   if (!f.nombre.value.trim()) { avisar('Poné qué tenés que pagar'); f.nombre.focus(); return; }
   if (!monto) { avisar('Poné cuánto es'); f.monto.focus(); return; }
-  const datos = { nombre: f.nombre.value, monto, moneda: f.moneda.value, fecha: f.fecha.value || null, mensual: f.mensual.checked };
+  const cuotasTexto = f.cuotas.value.trim();
+  const cuotas = cuotasTexto ? Number(cuotasTexto) : null;
+  if (cuotasTexto && !(Number.isInteger(cuotas) && cuotas > 0 && cuotas <= 240)) { avisar('Las cuotas tienen que ser un número entero'); f.cuotas.focus(); return; }
+  const datos = { nombre: f.nombre.value, monto, moneda: f.moneda.value, fecha: f.fecha.value || null, mensual: f.mensual.checked, cuotas };
   if (pagoEditando) Object.assign(pagoEditando, nuevoPago({ ...datos, id: pagoEditando.id, pagado: pagoEditando.pagado }));
   else estado.pagos.push(nuevoPago(datos));
   guardar();
@@ -805,7 +853,7 @@ async function pagarPago(p) {
   const s = saldos(estado);
   const r = await preguntar({
     titulo: `Pagar ${p.nombre}`,
-    texto: `¿De dónde sale la plata? Si pagaste otro monto, cambialo.${p.mensual ? '\nComo es mensual, la plata del mes que viene se vuelve a apartar 15 días antes.' : ''}`,
+    texto: `¿De dónde sale la plata? Si pagaste otro monto, cambialo.${p.cuotas === 1 ? '\nEs la última cuota: después desaparece de la lista.' : p.mensual ? '\nLa plata del mes que viene se vuelve a apartar 15 días antes.' : ''}`,
     si: 'Pagado',
     opciones: cuentas.map((c) => [c.id, `${c.nombre} (${fmt(s[c.id][p.moneda], p.moneda)})`]),
     campo: { valor: nf.format(p.monto), modo: 'decimal' },
@@ -814,9 +862,13 @@ async function pagarPago(p) {
   if (!r) return;
   const monto = leerMonto(r.valor);
   if (!monto) { avisar('Ese monto no se entiende'); return; }
-  pagar(estado, p.id, { cuenta: r.opcion, monto });
+  const mov = pagar(estado, p.id, { cuenta: r.opcion, monto });
   guardar();
+  resaltar.pago = p.id;
+  resaltar.mov = mov?.id;
+  resaltar.cuentas.set(r.opcion, 'baja');
   render();
+  limpiarResaltado();
   avisar(`Pagaste ${p.nombre}. Te quedan ${fmt(saldos(estado)[r.opcion][p.moneda], p.moneda)} en ${nombreCuenta(r.opcion)}`);
 }
 
@@ -989,8 +1041,38 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// Una moneda de latón que cae dentro de la caja fuerte (o sale, si sacaste plata).
+function moneda(sentido) {
+  if (reducido()) return;
+  const dial = $('#dial');
+  const m = el('span', { class: `moneda moneda-${sentido}`, 'aria-hidden': 'true' }, '$');
+  dial.append(m);
+  m.addEventListener('animationend', () => {
+    m.remove();
+    if (sentido === 'entra') { animarDial(); reanimar($('.puerta'), 'golpe'); }
+    else reanimar($('.puerta'), 'temblor');
+  }, { once: true });
+}
+
 // ---------- Arranque ----------
+aplicarAnim();
+$('#animaciones').value = preferenciaAnim() ?? 'celu';
+$('#animaciones').addEventListener('change', (e) => {
+  try {
+    if (e.target.value === 'celu') localStorage.removeItem(CLAVE_ANIM);
+    else localStorage.setItem(CLAVE_ANIM, e.target.value);
+  } catch { /* sin almacenamiento */ }
+  aplicarAnim();
+  if (!reducido()) { reanimar($('#vista-ajustes'), 'entrando'); avisar('Animaciones activadas ✨'); }
+  else avisar('Animaciones apagadas');
+});
+if (!reducido()) {
+  document.body.classList.add('intro');
+  setTimeout(() => document.body.classList.remove('intro'), 1400);
+}
 render();
+$$('#vista-inicio > *').forEach((n, i) => n.style.setProperty('--i', i));
+$$('#lista-cuentas > li').forEach((n, i) => n.style.setProperty('--i', i + 2));
 irA(location.hash.slice(1), { animar: false });
 if (estado.pin) mostrarPin('abrir');
 if (!estado.configurado && !estado.movimientos.length) mostrarInicio();

@@ -226,13 +226,16 @@ export function validarCopia(obj) {
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 export function nuevoPago(datos) {
+  const n = Number(datos.cuotas);
+  const cuotas = Number.isInteger(n) && n > 0 && n <= 240 ? n : null;
   return {
     id: datos.id ?? nuevoId(),
     nombre: String(datos.nombre ?? '').trim().slice(0, 40) || 'Pago',
     monto: redondear(datos.monto),
     moneda: datos.moneda,
     fecha: FECHA.test(datos.fecha ?? '') ? datos.fecha : null,
-    mensual: Boolean(datos.mensual),
+    mensual: Boolean(datos.mensual) || cuotas != null,
+    cuotas, // cuotas que faltan (tarjeta, préstamo); null si no tiene
     pagado: Boolean(datos.pagado), // mensual ya pagado este mes
   };
 }
@@ -284,7 +287,10 @@ export function pagar(estado, id, { cuenta, monto, fecha } = {}) {
   if (!p) return null;
   const mov = nuevoMovimiento({ tipo: 'gasto', cuenta, moneda: p.moneda, monto: monto ?? p.monto, nota: p.nombre, fecha });
   estado.movimientos.push(mov);
-  if (p.mensual) {
+  if (p.cuotas != null && p.cuotas <= 1) {
+    estado.pagos = estado.pagos.filter((x) => x.id !== id); // era la última cuota
+  } else if (p.mensual) {
+    if (p.cuotas != null) p.cuotas -= 1;
     p.fecha = mesSiguiente(p.fecha ?? fecha ?? hoyISO());
     p.pagado = true;
   }

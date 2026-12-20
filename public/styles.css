@@ -310,9 +310,7 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
 }
 .aviso.visible { opacity: 1; transform: translate(-50%, 0); }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-}
+
 
 #modal-select { margin-bottom: 10px; }
 #modal-campo { margin-bottom: 4px; }
@@ -346,3 +344,70 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
 .pago-cuando.pagado { color: var(--verde); }
 .pago-hecho { color: var(--tinta-suave); text-decoration: line-through; text-decoration-thickness: 1px; }
 .pagar-listo { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--verde) 15%, transparent); color: var(--verde); font-weight: 800; }
+
+/* ---------- Movimiento ----------
+   Todo responde a lo que hacés; nada se mueve solo salvo la entrada al abrir la app. */
+@keyframes aparecerAbajo { from { opacity: 0; transform: translateY(14px); } }
+.intro #vista-inicio > *, .intro #lista-cuentas > li { animation: aparecerAbajo .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+
+.vista.entrando { animation: aparecerAbajo .3s cubic-bezier(.2,.8,.2,1); }
+
+@keyframes latir { 40% { transform: scale(1.045); } }
+.late { display: inline-block; animation: latir .45s ease-out; transform-origin: left center; }
+.monto-gigante.late, .todo-monto.late, .puerta-total.late { display: block; }
+.puerta-total.late { transform-origin: center; }
+
+@keyframes flashBaja { 0%, 30% { background: color-mix(in srgb, var(--rojo) 16%, transparent); } }
+@keyframes flashSube { 0%, 30% { background: color-mix(in srgb, var(--verde) 18%, transparent); } }
+.cuenta.flash-baja { animation: flashBaja 1.4s ease-out; border-radius: 12px; }
+.cuenta.flash-sube { animation: flashSube 1.4s ease-out; border-radius: 12px; }
+.cuenta.flash-baja .cuenta-icono, .cuenta.flash-sube .cuenta-icono { animation: latir .5s ease-out .1s; }
+
+@keyframes entraMov { from { opacity: 0; transform: translateX(-18px); background: color-mix(in srgb, var(--verde) 14%, transparent); } }
+.mov.nuevo { animation: entraMov .6s cubic-bezier(.2,.8,.2,1); }
+
+@keyframes pagoHecho { 0% { background: color-mix(in srgb, var(--verde) 20%, transparent); } 100% { background: transparent; } }
+@keyframes tilde { 0% { transform: scale(0) rotate(-40deg); } 70% { transform: scale(1.25); } }
+.pago.recien { animation: pagoHecho 1.4s ease-out; border-radius: 10px; }
+.pago.recien .pagar-listo { animation: tilde .5s cubic-bezier(.3,1.6,.5,1); }
+
+@keyframes pop { 40% { transform: scale(1.08); } }
+.visor-monto.pop { display: inline-block; animation: pop .18s ease-out; }
+
+.tabs button.activa svg { animation: latir .35s ease-out; }
+.tabs .tab-mas svg { transition: transform .3s cubic-bezier(.3,1.4,.5,1); }
+.tabs .tab-mas.abierto svg { transform: rotate(45deg); }
+
+.dial { isolation: isolate; }
+.moneda {
+  position: absolute; left: 50%; top: 50%; z-index: 3; width: 54px; height: 54px; margin: -27px 0 0 -27px;
+  border-radius: 50%; display: grid; place-items: center;
+  font: 800 26px/1 var(--redondeada); color: #5a4313;
+  background: radial-gradient(circle at 35% 30%, #fbe7a8, var(--laton) 55%, #8f6c22);
+  box-shadow: inset 0 0 0 3px rgba(90,67,19,.35), 0 6px 14px rgba(0,0,0,.45);
+}
+@keyframes monedaEntra {
+  0% { transform: translateY(-260px) rotateY(0) scale(1.1); opacity: 0; }
+  15% { opacity: 1; }
+  70% { transform: translateY(0) rotateY(720deg) scale(1); }
+  100% { transform: translateY(0) rotateY(900deg) scale(.15); opacity: 0; }
+}
+@keyframes monedaSale {
+  0% { transform: scale(.15); opacity: 0; }
+  30% { transform: scale(1) rotateY(180deg); opacity: 1; }
+  100% { transform: translateY(-260px) rotateY(900deg) scale(1.1); opacity: 0; }
+}
+.moneda-entra { animation: monedaEntra 1.1s cubic-bezier(.45,.05,.4,1) both; }
+.moneda-sale { animation: monedaSale 1.1s cubic-bezier(.45,.05,.4,1) both; }
+@keyframes golpe { 30% { transform: translateY(4px) scale(.992); } 60% { transform: translateY(-2px); } }
+@keyframes temblor { 20% { transform: translateX(-6px) rotate(-.6deg); } 40% { transform: translateX(5px) rotate(.5deg); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.puerta.golpe { animation: golpe .45s ease-out; }
+.puerta.temblor { animation: temblor .5s ease-out; }
+
+.boton, .chip, .pagar, .mini, .cuenta, .mov, .caja-mini { transition: transform .12s ease, background-color .2s; }
+.chip:active, .pagar:active, .mini:active, .cuenta:active, .mov:active, .caja-mini:active { transform: scale(.97); }
+.chip.activo { animation: latir .3s ease-out; }
+
+/* Sin animaciones: lo decide el celular o la opción de Ajustes (clase puesta desde app.js). */
+body.calmo *, body.calmo *::before, body.calmo *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }.rapidos { margin: -4px 0 12px; }
+.rapidos .chip { font-size: 14px; padding: 6px 12px; font-weight: 500; }
