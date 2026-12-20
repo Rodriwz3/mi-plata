@@ -10,8 +10,8 @@ export const MODELOS = [
   ['gorrita', 'Gorrita'],
   ['facha', 'Facha'],
 ];
-const POSES = ['saluda', 'salta', 'piensa', 'preocupado'];
-const POSE_DE = { feliz: 'saluda', festejo: 'salta', atento: 'piensa', preocupado: 'preocupado' };
+const POSES = ['saluda', 'salta', 'piensa', 'preocupado', 'baila', 'duerme', 'pulgar', 'corre'];
+const POSE_DE = { feliz: 'saluda', festejo: 'salta', atento: 'piensa', preocupado: 'preocupado', bien: 'pulgar' };
 export const urlPose = (modelo, pose) => `./coin/${modelo}-${pose}.webp`;
 
 export function preferenciaVoz() {
@@ -136,21 +136,47 @@ export function crearCoin(lugar, obtenerFrases) {
   }
 
   boton.addEventListener('click', () => {
+    despertar();
     const lista = obtenerFrases();
     indice = (indice + 1) % lista.length;
     reanimar(boton, 'salta');
     decir(lista[indice], { conVoz: true });
   });
 
-  // Vida propia: cada tanto se pone a pensar, pega un saltito o se menea.
+  // Vida propia: cada tanto hace algo distinto, sin repetir el anterior.
+  let dormido = false;
+  let ultimoToque = Date.now();
+  const TRAVESURAS = [
+    () => poseMomentanea('piensa', 2400),
+    () => { poseMomentanea('salta', 900); reanimar(boton, 'salta'); },
+    () => reanimar(boton, 'menea'),
+    () => { poseMomentanea('baila', 2600); reanimar(boton, 'baila'); },
+    () => { poseMomentanea('corre', 2200); reanimar(boton, 'corre'); },
+    () => { poseMomentanea('pulgar', 1800); reanimar(boton, 'guino'); },
+    () => { poseMomentanea('salta', 1100); reanimar(boton, 'vuelta'); },
+  ];
+  let ultima = -1;
   function travesura() {
-    if (!document.body.classList.contains('calmo') && !boton.classList.contains('hablando') && poseBase === 'saluda') {
-      const r = Math.random();
-      if (r < 0.4) poseMomentanea('piensa', 2400);
-      else if (r < 0.7) { poseMomentanea('salta', 900); reanimar(boton, 'salta'); }
-      else reanimar(boton, 'menea');
+    const libre = !document.body.classList.contains('calmo') && !boton.classList.contains('hablando') && poseBase === 'saluda' && !dormido;
+    if (libre) {
+      if (Date.now() - ultimoToque > 45000) {
+        // Si no le das bola un rato, se queda dormido hasta que lo toques.
+        dormido = true;
+        clearTimeout(vuelta);
+        mostrarPose('duerme');
+        boton.classList.add('durmiendo');
+      } else {
+        let i;
+        do { i = Math.floor(Math.random() * TRAVESURAS.length); } while (i === ultima);
+        ultima = i;
+        TRAVESURAS[i]();
+      }
     }
-    setTimeout(travesura, 5000 + Math.random() * 5000);
+    setTimeout(travesura, 4000 + Math.random() * 4000);
+  }
+  function despertar() {
+    ultimoToque = Date.now();
+    if (dormido) { dormido = false; boton.classList.remove('durmiendo'); }
   }
   setTimeout(travesura, 6000);
 
@@ -159,6 +185,7 @@ export function crearCoin(lugar, obtenerFrases) {
 
   return {
     presentarse() {
+      despertar();
       const lista = obtenerFrases();
       indice = 0;
       decir(lista[0]);
@@ -166,6 +193,7 @@ export function crearCoin(lugar, obtenerFrases) {
       if (lista[1]) siguiente = setTimeout(() => { indice = 1; decir(lista[1]); }, 3800);
     },
     reaccionar(texto, animo = 'feliz') {
+      despertar();
       reanimar(boton, 'salta');
       decir({ texto, animo }, { conVoz: true });
     },
@@ -173,6 +201,7 @@ export function crearCoin(lugar, obtenerFrases) {
       modelo = nuevo;
       try { localStorage.setItem(CLAVE_MODELO, nuevo); } catch { /* sin espacio */ }
       precargar();
+      despertar();
       clearTimeout(vuelta);
       mostrarPose('salta');
       reanimar(boton, 'salta');

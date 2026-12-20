@@ -738,7 +738,7 @@ async function guardarHoja() {
   else if (datos.retiroCaja) { avisar('Retiro anotado. Quedó marcado en rojo.'); irA('caja', { animar: false }); moneda('sale'); }
   else if (tipo === 'gasto') {
     const texto = `Anotado${datos.nota ? ` ${datos.nota}` : ''}: ${fmt(monto, hoja.moneda)}. Te quedan ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}.`;
-    if (enInicio()) moni.reaccionar(texto, queda < 0 ? 'preocupado' : 'atento'); else avisar(texto);
+    if (enInicio()) moni.reaccionar(texto, queda < 0 ? 'preocupado' : 'bien'); else avisar(texto);
   } else if (tipo === 'ingreso') {
     const texto = `¡Bien! Entraron ${fmt(monto, hoja.moneda)}. Ahora tenés ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}.`;
     if (enInicio()) moni.reaccionar(texto, 'festejo'); else avisar(texto);

@@ -37,7 +37,7 @@ export function frases(d) {
   }
   if (d.progreso != null) {
     if (d.progreso >= 1) lindo.push({ texto: `¡Llegaste a la meta de ${d.meta}! Sos un genio.`, animo: 'festejo' });
-    else lindo.push({ texto: `Tu caja va al ${Math.floor(d.progreso * 100)}% de la meta de ${d.meta}. ¡Vamos que se puede!`, animo: 'feliz' });
+    else lindo.push({ texto: `Tu caja va al ${Math.floor(d.progreso * 100)}% de la meta de ${d.meta}. ¡Vamos que se puede!`, animo: 'bien' });
   } else {
     consejos.push({ texto: 'Si querés, ponele una meta a la caja fuerte en Ajustes y te aviso cómo vas.', animo: 'atento' });
   }

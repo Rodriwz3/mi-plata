@@ -1,12 +1,15 @@
 # Recorta la hoja de poses de Coin (4 filas = modelos, 4 columnas = poses) hecha con ChatGPT
 # y guarda cada pose como WebP liviana en public/coin/<modelo>-<pose>.webp
-# Uso: python herramientas/recortar-coin.py "ruta/a/la/hoja.png"
+# Uso: python herramientas/recortar-coin.py "ruta/a/la/hoja.png" [--hoja2]
 import sys
 from pathlib import Path
 from PIL import Image
 
 MODELOS = ['clasico', 'sombrero', 'gorrita', 'facha']
+# Hoja 1: saluda/salta/piensa/preocupado. Hoja 2 (pasar --hoja2): baila/duerme/pulgar/corre.
 POSES = ['saluda', 'salta', 'piensa', 'preocupado']
+if '--hoja2' in sys.argv:
+    POSES = ['baila', 'duerme', 'pulgar', 'corre']
 LADO = 320  # px finales (se ve a ~100 px en pantalla, x3 para pantallas retina)
 
 hoja = Image.open(sys.argv[1]).convert('RGBA')
@@ -60,7 +63,8 @@ for f, modelo in enumerate(MODELOS):
         celdas[(modelo, pose)] = Image.fromarray(recorte, 'RGBA').crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
 
 # Misma escala para todas: el lienzo es tan grande como la pose más grande.
-lado = max(max(r.size) for r in celdas.values()) + 8
+# Escala fija por casillero, así las poses de las dos hojas miden lo mismo.
+lado = max(max(W, H) // 4, max(max(r.size) for r in celdas.values()) + 8)
 for (modelo, pose), recorte in celdas.items():
     lienzo = Image.new('RGBA', (lado, lado), (0, 0, 0, 0))
     lienzo.paste(recorte, ((lado - recorte.width) // 2, lado - recorte.height))  # pies abajo de todo

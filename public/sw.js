@@ -1,7 +1,7 @@
 // Service worker: guarda una copia de la app para que abra sin internet.
 // Solo maneja archivos de la app; la cotización del Banco Central va directo a internet.
 
-const CACHE = 'mi-plata-v7';
+const CACHE = 'mi-plata-v8';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -28,6 +28,22 @@ const ARCHIVOS = [
   './coin/facha-salta.webp',
   './coin/facha-piensa.webp',
   './coin/facha-preocupado.webp',
+  './coin/clasico-baila.webp',
+  './coin/clasico-duerme.webp',
+  './coin/clasico-pulgar.webp',
+  './coin/clasico-corre.webp',
+  './coin/sombrero-baila.webp',
+  './coin/sombrero-duerme.webp',
+  './coin/sombrero-pulgar.webp',
+  './coin/sombrero-corre.webp',
+  './coin/gorrita-baila.webp',
+  './coin/gorrita-duerme.webp',
+  './coin/gorrita-pulgar.webp',
+  './coin/gorrita-corre.webp',
+  './coin/facha-baila.webp',
+  './coin/facha-duerme.webp',
+  './coin/facha-pulgar.webp',
+  './coin/facha-corre.webp',
   './manifest.webmanifest',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
