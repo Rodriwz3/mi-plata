@@ -1270,7 +1270,6 @@ $('#coin-modelos').addEventListener('click', (e) => {
   if (!b) return;
   moni.cambiarModelo(b.dataset.modelo);
   pintarModelos();
-  sonar.boing();
   avisar(`Coin ahora es: ${MODELOS.find(([id]) => id === b.dataset.modelo)[1]}`);
 });
 pintarModelos();
@@ -1297,7 +1296,7 @@ $('#sonidos').addEventListener('change', (e) => {
 });
 // Botones para escuchar cada sonido.
 const MUESTRAS = [['ok', 'Ding'], ['ingreso', 'Entra plata'], ['gasto', 'Gasto'], ['pagado', 'Pago hecho'],
-  ['cajaEntra', 'Caja fuerte'], ['cajaSale', 'Sacar de la caja'], ['festejo', 'Festejo'], ['error', 'Error'], ['boing', 'Coin']];
+  ['cajaEntra', 'Caja fuerte'], ['cajaSale', 'Sacar de la caja'], ['festejo', 'Festejo'], ['error', 'Error']];
 $('#probar-sonidos').replaceChildren(...MUESTRAS.map(([k, t]) => el('button', { type: 'button', class: 'chip', onclick: () => {
   despertarAudio();
   if (!preferenciaSonido()) { avisar('Primero prendé los sonidos'); return; }
