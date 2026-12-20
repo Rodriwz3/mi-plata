@@ -449,7 +449,7 @@ function irA(vista, { animar = true } = {}) {
   for (const b of $$('.tabs [data-ir]')) b.classList.toggle('activa', b.dataset.ir === vista);
   if (location.hash.slice(1) !== vista) history.replaceState(null, '', `#${vista}`);
   window.scrollTo(0, 0);
-  if (vista === 'caja' && animar) { animarDial(); sonar.dial(); }
+  if (vista === 'caja' && animar) animarDial();
 }
 
 function animarDial() {
@@ -469,7 +469,7 @@ function animarDial() {
     requestAnimationFrame(() => { d.style.strokeDashoffset = destino; });
   }
 }
-$$('.tabs [data-ir]').forEach((b) => b.addEventListener('click', () => { if (!b.classList.contains('activa')) sonar.pestaña(); irA(b.dataset.ir); }));
+$$('.tabs [data-ir]').forEach((b) => b.addEventListener('click', () => irA(b.dataset.ir)));
 $('#caja-mini').addEventListener('click', () => irA('caja'));
 $('#dial').addEventListener('click', () => {
   if (estado.meta) return;

@@ -42,7 +42,7 @@ export function despertarAudio() {
 }
 
 // Sonidos grabados de Mixkit (licencia libre para usar en apps), en public/sonidos/. Se cargan con el primer toque.
-const ARCHIVOS = ['toque', 'pestana', 'abrir', 'cerrar', 'monedas', 'monedas2', 'cerrojo',
+const ARCHIVOS = ['toque', 'abrir', 'cerrar', 'monedas', 'monedas2', 'cerrojo',
   'clic-metal', 'puerta-cierra', 'puerta-abre', 'bolsa', 'ok', 'pagado', 'festejo', 'error', 'borrar', 'boing',
   'pop', 'vuelta', 'paso1', 'paso2', 'brillo'];
 const grabados = {};
