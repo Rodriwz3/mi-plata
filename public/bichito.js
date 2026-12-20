@@ -1,6 +1,7 @@
 // Coin: la monedita de la app (diseño hecho con ChatGPT). Te saluda y te cuenta cómo va tu plata.
 // Tiene 4 poses por modelo y se mueve: respira, se balancea, salta, rebota cuando habla y cambia de pose.
 import { paraVoz } from './charla.js';
+import { sonar } from './sonidos.js';
 
 const CLAVE_VOZ = 'mi-plata-voz';
 const CLAVE_MODELO = 'mi-plata-coin';
@@ -79,6 +80,7 @@ export function crearCoin(lugar, obtenerFrases) {
     if (img.getAttribute('src') !== url) {
       img.src = url;
       reanimar(saltador, 'cambia');
+      sonar.pop();
     }
   }
   // Una pose por un rato y después vuelve a la de base.
@@ -129,6 +131,7 @@ export function crearCoin(lugar, obtenerFrases) {
     mostrarPose(poseBase);
     if (animo === 'festejo') {
       reanimar(boton, 'salta');
+      sonar.festejo();
       vuelta = setTimeout(() => { poseBase = 'saluda'; mostrarPose('saluda'); }, 2200);
     }
     escribir(texto);
@@ -140,6 +143,7 @@ export function crearCoin(lugar, obtenerFrases) {
     const lista = obtenerFrases();
     indice = (indice + 1) % lista.length;
     reanimar(boton, 'salta');
+    sonar.boing();
     decir(lista[indice], { conVoz: true });
   });
 
@@ -148,12 +152,12 @@ export function crearCoin(lugar, obtenerFrases) {
   let ultimoToque = Date.now();
   const TRAVESURAS = [
     () => poseMomentanea('piensa', 2400),
-    () => { poseMomentanea('salta', 900); reanimar(boton, 'salta'); },
+    () => { poseMomentanea('salta', 900); reanimar(boton, 'salta'); sonar.boing(); },
     () => reanimar(boton, 'menea'),
-    () => { poseMomentanea('baila', 2600); reanimar(boton, 'baila'); },
-    () => { poseMomentanea('corre', 2200); reanimar(boton, 'corre'); },
+    () => { poseMomentanea('baila', 2600); reanimar(boton, 'baila'); sonar.baile(); },
+    () => { poseMomentanea('corre', 2200); reanimar(boton, 'corre'); sonar.corre(); },
     () => { poseMomentanea('pulgar', 1800); reanimar(boton, 'guino'); },
-    () => { poseMomentanea('salta', 1100); reanimar(boton, 'vuelta'); },
+    () => { poseMomentanea('salta', 1100); reanimar(boton, 'vuelta'); sonar.vuelta(); },
   ];
   let ultima = -1;
   function travesura() {
@@ -165,6 +169,7 @@ export function crearCoin(lugar, obtenerFrases) {
         clearTimeout(vuelta);
         mostrarPose('duerme');
         boton.classList.add('durmiendo');
+        sonar.ronquido();
       } else {
         let i;
         do { i = Math.floor(Math.random() * TRAVESURAS.length); } while (i === ultima);

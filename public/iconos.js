@@ -73,7 +73,7 @@ export function svgIcono(nombre) {
 // El dibujo dentro de un cuadradito con degradé del color elegido.
 export function tile(nombre, color = 'verde', tamaño = '') {
   const span = document.createElement('span');
-  span.className = `tile tile-${color} ${tamaño}`.trim();
+  span.className = `tile tile-${color} ico-${nombre} ${tamaño}`.trim();
   span.setAttribute('aria-hidden', 'true');
   span.append(svgIcono(nombre));
   return span;

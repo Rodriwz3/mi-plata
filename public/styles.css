@@ -698,5 +698,84 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
 .pastilla.activa .pastilla-rotulo::after { content: ' · usás este'; color: var(--laton); font-weight: 700; }
 
 /* Sin animaciones: lo decide el celular o la opción de Ajustes (clase puesta desde app.js). */
-body.calmo *, body.calmo *::before, body.calmo *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }.rapidos { margin: -4px 0 12px; }
+/* =========================================================
+   Todavía más vida: fondo, lluvia de monedas e íconos que se mueven
+   ========================================================= */
+/* Fondo: se desplaza un poco con el scroll (profundidad) */
+.fondo { --scroll: 0; }
+.particulas { transform: translateY(calc(var(--scroll) * -0.15px)); }
+.m4 { right: -20vmax; bottom: -30vmax; width: 60vmax; height: 60vmax; background: radial-gradient(closest-side, rgba(166, 139, 255, .18), transparent); animation: deriva4 29s ease-in-out infinite alternate; }
+@keyframes deriva4 { to { transform: translate(-35vw, -40vh) scale(1.3); } }
+.m1, .m2 { filter: hue-rotate(0deg); }
+.m2 { animation: deriva2 32s ease-in-out infinite alternate, tono 18s linear infinite; }
+@keyframes tono { to { filter: hue-rotate(40deg); } }
+/* Rayos de luz que giran despacio, como un brillo de oro */
+.rayos {
+  position: absolute; left: 50%; top: 18vh; width: 160vmax; height: 160vmax; margin: -80vmax 0 0 -80vmax;
+  background: repeating-conic-gradient(from 0deg, rgba(201, 162, 75, .07) 0deg 6deg, transparent 6deg 22deg);
+  -webkit-mask: radial-gradient(closest-side, #000 10%, transparent 70%); mask: radial-gradient(closest-side, #000 10%, transparent 70%);
+  animation: girarRayos 90s linear infinite; translate: 0 calc(var(--scroll) * -0.3px);
+}
+@keyframes girarRayos { to { transform: rotate(360deg); } }
+/* Monedas del fondo: giran sobre sí mismas mientras suben */
+.moneda-fondo { animation: subirFondo var(--dur) linear infinite, girarMoneda 2.8s ease-in-out infinite; animation-delay: var(--retraso), var(--retraso); }
+@keyframes girarMoneda { 50% { scale: .15 1; filter: brightness(1.4); } }
+/* Estrellitas que titilan */
+.estrellita {
+  position: absolute; left: var(--x); top: var(--y); width: var(--tam); height: var(--tam);
+  background: radial-gradient(closest-side, #fff7d6, rgba(243, 216, 133, .6) 40%, transparent);
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  opacity: 0; animation: titilar var(--dur) ease-in-out infinite; animation-delay: var(--retraso);
+}
+@keyframes titilar { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 50% { opacity: .8; transform: scale(1.2) rotate(90deg); } }
+
+/* Lluvia de monedas (cuando entra plata o pagás) */
+.lluvia { position: fixed; inset: 0; pointer-events: none; z-index: 60; overflow: hidden; }
+.moneda-lluvia {
+  position: absolute; left: var(--x); top: -40px; width: var(--tam); height: var(--tam); border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3c4, var(--laton) 55%, #8f6c22);
+  box-shadow: inset 0 0 0 2px rgba(90, 67, 19, .35), 0 4px 10px rgba(0, 0, 0, .25);
+  animation: caerMoneda var(--dur) cubic-bezier(.4, 0, .8, .6) var(--d) both, girarMoneda .5s linear infinite;
+}
+@keyframes caerMoneda { to { transform: translateY(110vh) rotate(var(--giro)); } }
+
+/* Íconos con vida propia: cada dibujo se mueve a su manera */
+.tile .ico { transform-origin: 50% 50%; }
+.ico-billete .ico { animation: flameo 3.2s ease-in-out infinite; }
+@keyframes flameo { 0%, 100% { transform: skewY(0); } 25% { transform: skewY(-6deg) translateY(-1px); } 75% { transform: skewY(5deg); } }
+.ico-tarjeta .ico { animation: deslizar 4s ease-in-out infinite; }
+@keyframes deslizar { 0%, 60%, 100% { transform: none; } 70% { transform: translateX(3px) rotate(-8deg); } 82% { transform: translateX(-2px) rotate(4deg); } }
+.ico-billetera .ico { animation: rebote 2.6s ease-in-out infinite; }
+@keyframes rebote { 0%, 55%, 100% { transform: none; } 65% { transform: translateY(-4px) scale(1.06, .94); } 75% { transform: translateY(0) scale(.95, 1.05); } }
+.ico-banco .ico, .ico-meta .ico { animation: flotar 3.6s ease-in-out infinite; }
+@keyframes flotar { 50% { transform: translateY(-2.5px) scale(1.05); } }
+.ico-monedas .ico { animation: girarIco 3s ease-in-out infinite; }
+@keyframes girarIco { 0%, 60%, 100% { transform: none; } 80% { transform: scaleX(-1); } }
+.ico-caja .ico { animation: perilla 5s ease-in-out infinite; }
+@keyframes perilla { 0%, 70%, 100% { transform: none; } 78% { transform: rotate(-20deg); } 88% { transform: rotate(15deg); } }
+.ico-gasto .ico { animation: bajar 2.4s ease-in-out infinite; }
+@keyframes bajar { 0%, 100% { transform: none; } 50% { transform: translateY(2px); } }
+.ico-ingreso .ico { animation: subirIco 2.4s ease-in-out infinite; }
+@keyframes subirIco { 0%, 100% { transform: none; } 50% { transform: translateY(-2px); } }
+.ico-movimiento .ico { animation: irVenir 2.8s ease-in-out infinite; }
+@keyframes irVenir { 25% { transform: translateX(2px); } 75% { transform: translateX(-2px); } }
+.ico-candado .ico { animation: temblorIco 3s ease-in-out infinite; }
+@keyframes temblorIco { 0%, 80%, 100% { transform: none; } 84% { transform: rotate(-10deg); } 88% { transform: rotate(10deg); } 92% { transform: rotate(-6deg); } }
+.ico-ajuste .ico { animation: perilla 6s ease-in-out infinite; }
+/* Que no se muevan todos juntos */
+li:nth-child(2n) .tile .ico, .mov:nth-child(2n) .tile .ico { animation-delay: -.8s; }
+li:nth-child(3n) .tile .ico, .mov:nth-child(3n) .tile .ico { animation-delay: -1.7s; }
+/* Al tocar una cuenta o un chip, se hunde un poquito */
+.cuenta, .chip, .pastilla, .mov, .modelo, .boton { transition: transform .12s ease; }
+.cuenta:active, .chip:active, .pastilla:active, .mov:active, .modelo:active, .boton:active { transform: scale(.96); }
+.cuenta:active .tile .ico { animation: latir .3s ease-out; }
+/* Íconos de la barra de abajo: el elegido se mueve de a ratos y el + late */
+.tabs button.activa svg { animation: latir .35s ease-out, saltito 4s ease-in-out 1s infinite; }
+@keyframes saltito { 0%, 85%, 100% { transform: none; } 90% { transform: translateY(-3px) rotate(-6deg); } 95% { transform: translateY(0) rotate(3deg); } }
+.tabs .tab-mas svg { animation: girarMas 6s ease-in-out infinite; }
+.tabs .tab-mas.abierto svg { animation: none; }
+@keyframes girarMas { 0%, 80%, 100% { transform: none; } 90% { transform: rotate(90deg) scale(1.15); } }
+
+body.calmo *, body.calmo *::before, body.calmo *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+body.calmo .lluvia, body.calmo .rayos, body.calmo .estrellita { display: none; }.rapidos { margin: -4px 0 12px; }
 .rapidos .chip { font-size: 14px; padding: 6px 12px; font-weight: 500; }

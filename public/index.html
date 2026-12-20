@@ -23,7 +23,8 @@
 <body>
   <!-- Fondo vivo: manchas de luz y monedas que suben despacio (solo decoración) -->
   <div class="fondo" aria-hidden="true">
-    <i class="mancha m1"></i><i class="mancha m2"></i><i class="mancha m3"></i>
+    <i class="mancha m1"></i><i class="mancha m2"></i><i class="mancha m3"></i><i class="mancha m4"></i>
+    <i class="rayos"></i>
     <div class="particulas" id="particulas"></div>
   </div>
   <header class="arriba">
@@ -185,6 +186,13 @@
         <option value="si">Siempre</option>
         <option value="celu">Como diga el celular (Reducir movimiento)</option>
         <option value="no">Nunca</option>
+      </select>
+
+      <h2 class="subtitulo">Sonidos</h2>
+      <p class="ayuda">Soniditos al tocar, al anotar plata y cuando Coin hace algo. En iPhone no suenan si el celu está en silencio.</p>
+      <select class="campo" id="sonidos" aria-label="Sonidos">
+        <option value="si">Con sonidos</option>
+        <option value="no">Sin sonidos</option>
       </select>
 
       <h2 class="subtitulo">Copia de seguridad</h2>
