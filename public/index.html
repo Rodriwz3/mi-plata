@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Cuánta plata tengo, dónde está y mi caja fuerte.">
+  <meta name="author" content="Rodricarabajal">
+  <!-- Seguridad: solo archivos de esta app; la única conexión afuera es para leer la cotización del Banco Central -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.bcra.gob.ar; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="theme-color" content="#e8ede3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e1511" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Mi Plata">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>Mi Plata</title>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="arriba">
+    <p class="arriba-fecha" id="fecha-hoy"></p>
+    <button class="chip-cot" id="chip-cot" type="button" aria-label="Cotización del Banco Central">
+      <span id="chip-cot-texto">Buscando dólar…</span>
+    </button>
+  </header>
+
+  <main>
+    <!-- INICIO -->
+    <section class="vista" id="vista-inicio" data-vista="inicio">
+      <div class="disponible">
+        <p class="rotulo" id="disp-rotulo">Disponible para usar</p>
+        <p class="monto-gigante" id="disp-ars">$ 0</p>
+        <p class="monto-extra" id="disp-extra"></p>
+        <p class="apartado-linea" id="disp-apartado" hidden></p>
+        <div class="reparto" id="reparto" aria-hidden="true"><span class="reparto-fisico" id="reparto-fisico"></span></div>
+        <div class="reparto-leyenda">
+          <span><i class="punto punto-fisico"></i>En la mano <b id="tot-fisico">$ 0</b></span>
+          <span><i class="punto punto-virtual"></i>En cuentas <b id="tot-virtual">$ 0</b></span>
+        </div>
+      </div>
+
+      <ul class="cuentas" id="lista-cuentas"></ul>
+
+      <section class="por-pagar">
+        <div class="por-pagar-cabeza">
+          <h2 class="subtitulo">Por pagar</h2>
+          <button class="mini" type="button" id="agregar-pago">Agregar pago</button>
+        </div>
+        <ul class="lista-pagos" id="lista-pagos"></ul>
+      </section>
+
+      <button class="caja-mini" id="caja-mini" type="button">
+        <span class="caja-mini-dial" aria-hidden="true"><svg viewBox="0 0 40 40"><circle class="anillo-fondo" cx="20" cy="20" r="16"/><circle class="anillo" id="mini-anillo" cx="20" cy="20" r="16"/></svg></span>
+        <span class="caja-mini-texto">
+          <span class="caja-mini-titulo">Caja fuerte</span>
+          <span class="caja-mini-monto" id="mini-monto">—</span>
+        </span>
+        <span class="caja-mini-meta" id="mini-meta"></span>
+      </button>
+
+      <div class="todo">
+        <p class="rotulo">Todo lo que tenés</p>
+        <p class="todo-monto" id="todo-pesos">$ 0</p>
+        <p class="todo-detalle" id="todo-detalle"></p>
+      </div>
+    </section>
+
+    <!-- CAJA FUERTE -->
+    <section class="vista" id="vista-caja" data-vista="caja" hidden>
+      <div class="puerta">
+        <div class="remaches" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="dial" id="dial">
+          <svg viewBox="0 0 200 200" aria-hidden="true">
+            <circle class="dial-pista" cx="100" cy="100" r="88"/>
+            <circle class="dial-progreso" id="dial-progreso" cx="100" cy="100" r="88"/>
+            <g class="dial-perilla" id="dial-perilla">
+              <circle cx="100" cy="100" r="66" class="perilla-borde"/>
+              <circle cx="100" cy="100" r="58" class="perilla"/>
+              <g class="marcas" id="marcas"></g>
+            </g>
+          </svg>
+          <div class="dial-centro">
+            <span class="dial-porcentaje" id="dial-porcentaje">0%</span>
+            <span class="dial-meta" id="dial-meta">de la meta</span>
+          </div>
+        </div>
+        <p class="puerta-total" id="caja-total">$ 0</p>
+        <p class="puerta-sub">en la caja, pasado a pesos</p>
+      </div>
+
+      <ul class="separado" id="caja-separado"></ul>
+
+      <div class="variacion" id="caja-variacion"></div>
+
+      <figure class="grafico" id="grafico" hidden>
+        <figcaption id="grafico-titulo">Dólar del Banco Central, últimos días</figcaption>
+        <svg viewBox="0 0 300 80" preserveAspectRatio="none" id="grafico-svg" aria-hidden="true"></svg>
+        <div class="grafico-pie" id="grafico-pie"></div>
+      </figure>
+
+      <div class="botones-caja">
+        <button class="boton boton-principal" type="button" id="guardar-caja">Guardar en la caja</button>
+        <button class="boton boton-peligro" type="button" id="sacar-caja">Sacar plata</button>
+      </div>
+    </section>
+
+    <!-- HISTORIAL -->
+    <section class="vista" id="vista-historial" data-vista="historial" hidden>
+      <h1 class="titulo">Movimientos</h1>
+      <div id="historial"></div>
+    </section>
+
+    <!-- AJUSTES -->
+    <section class="vista" id="vista-ajustes" data-vista="ajustes" hidden>
+      <h1 class="titulo">Ajustes</h1>
+
+      <h2 class="subtitulo">Cuentas</h2>
+      <ul class="lista-ajustes" id="ajustes-cuentas"></ul>
+      <button class="boton boton-suave" type="button" id="agregar-cuenta">Agregar cuenta</button>
+
+      <h2 class="subtitulo">Meta de la caja fuerte</h2>
+      <p class="ayuda">Dejalo vacío si no querés meta.</p>
+      <form class="fila-form" id="form-meta">
+        <input name="monto" inputmode="decimal" autocomplete="off" placeholder="Sin meta" aria-label="Monto de la meta">
+        <select name="moneda" aria-label="Moneda de la meta"><option>USD</option><option>ARS</option><option>EUR</option></select>
+        <button class="boton boton-suave" type="submit">Guardar meta</button>
+      </form>
+
+      <h2 class="subtitulo">PIN</h2>
+      <p class="ayuda" id="pin-estado"></p>
+      <div class="fila-botones">
+        <button class="boton boton-suave" type="button" id="pin-poner">Poner PIN</button>
+        <button class="boton boton-suave" type="button" id="pin-sacar">Sacar PIN</button>
+      </div>
+
+      <h2 class="subtitulo">Copia de seguridad</h2>
+      <p class="ayuda" id="copia-estado"></p>
+      <div class="fila-botones">
+        <button class="boton boton-suave" type="button" id="copia-descargar">Descargar copia</button>
+        <label class="boton boton-suave">Restaurar copia<input type="file" accept="application/json,.json" id="copia-archivo" hidden></label>
+      </div>
+      <div class="fila-botones">
+        <button class="boton boton-suave" type="button" id="copia-copiar">Copiar copia</button>
+        <button class="boton boton-suave" type="button" id="copia-pegar">Pegar copia</button>
+      </div>
+
+      <h2 class="subtitulo">Cotización</h2>
+      <p class="ayuda" id="cot-detalle"></p>
+      <button class="boton boton-suave" type="button" id="cot-actualizar">Actualizar cotización</button>
+
+      <h2 class="subtitulo">Empezar de cero</h2>
+      <p class="ayuda">Borra todas las cuentas y movimientos de este celular. Descargá una copia antes.</p>
+      <button class="boton boton-peligro" type="button" id="borrar-todo">Borrar todo</button>
+
+      <p class="firma">Mi Plata · by Rodricarabajal</p>
+    </section>
+  </main>
+
+  <nav class="tabs" aria-label="Secciones">
+    <button type="button" data-ir="inicio" class="activa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Inicio</button>
+    <button type="button" data-ir="caja"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="12" cy="12" r="4"/><path d="M12 8v1M16 12h-1M12 16v-1M8 12h1"/></svg>Caja</button>
+    <button type="button" class="tab-mas" id="boton-mas" aria-label="Cargar movimiento"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button type="button" data-ir="historial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Historial</button>
+    <button type="button" data-ir="ajustes"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Ajustes</button>
+  </nav>
+
+  <!-- HOJA PARA CARGAR UN MOVIMIENTO -->
+  <dialog class="hoja" id="hoja">
+    <form method="dialog" class="hoja-cuerpo" id="form-mov">
+      <div class="hoja-manija" aria-hidden="true"></div>
+      <div class="segmentos" role="tablist" id="segmentos">
+        <button type="button" data-tipo="gasto" class="activo">Gasté</button>
+        <button type="button" data-tipo="ingreso">Recibí</button>
+        <button type="button" data-tipo="movimiento">Muevo</button>
+      </div>
+
+      <div class="visor" id="visor">
+        <span class="visor-moneda" id="visor-moneda">$</span>
+        <output class="visor-monto" id="visor-monto">0</output>
+      </div>
+      <p class="aviso-negativo" id="aviso-negativo" hidden></p>
+
+      <div class="fila-chips" id="chips-moneda" aria-label="Moneda"></div>
+
+      <p class="etiqueta" id="etiqueta-cuenta">¿De dónde salió?</p>
+      <div class="fila-chips" id="chips-cuenta"></div>
+
+      <div id="bloque-destino" hidden>
+        <p class="etiqueta">¿A dónde va?</p>
+        <div class="fila-chips" id="chips-destino"></div>
+        <p class="etiqueta">¿En qué moneda llega?</p>
+        <div class="fila-chips" id="chips-moneda-destino"></div>
+        <div id="bloque-cambio" hidden>
+          <p class="etiqueta" id="etiqueta-cambio">¿Cuántos dólares recibiste?</p>
+          <input class="campo" id="campo-cambio" inputmode="decimal" autocomplete="off">
+          <p class="ayuda" id="precio-implicito"></p>
+        </div>
+      </div>
+
+      <div id="bloque-precio" hidden>
+        <p class="etiqueta">¿A cuánto lo compraste? (opcional)</p>
+        <input class="campo" id="campo-precio" inputmode="decimal" autocomplete="off" placeholder="Opcional">
+      </div>
+
+      <div id="bloque-nota">
+        <input class="campo" id="campo-nota" maxlength="120" autocomplete="off" placeholder="¿En qué? (opcional)">
+        <div class="fila-chips sugerencias" id="sugerencias"></div>
+      </div>
+
+      <div class="teclado" id="teclado">
+        <button type="button">1</button><button type="button">2</button><button type="button">3</button>
+        <button type="button">4</button><button type="button">5</button><button type="button">6</button>
+        <button type="button">7</button><button type="button">8</button><button type="button">9</button>
+        <button type="button">,</button><button type="button">0</button><button type="button" aria-label="Borrar">⌫</button>
+      </div>
+
+      <div class="hoja-acciones">
+        <button type="button" class="boton boton-suave" id="hoja-cancelar">Cancelar</button>
+        <button type="button" class="boton boton-principal" id="hoja-guardar">Guardar gasto</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- PAGO QUE SE VIENE -->
+  <dialog class="modal" id="dialog-pago">
+    <form method="dialog" class="modal-cuerpo" id="form-pago">
+      <h2 id="pago-titulo">Nuevo pago</h2>
+      <p>Esa plata queda apartada hasta que la pagues.</p>
+      <label class="campo-etiqueta">¿Qué tenés que pagar?<input class="campo" name="nombre" maxlength="40" autocomplete="off" placeholder="Ej: gimnasio, inglés" required></label>
+      <div class="dos-campos">
+        <label class="campo-etiqueta">Monto<input class="campo" name="monto" inputmode="decimal" autocomplete="off" required></label>
+        <label class="campo-etiqueta">Moneda<select class="campo" name="moneda"><option value="ARS">Pesos</option><option value="USD">Dólares</option><option value="EUR">Euros</option></select></label>
+      </div>
+      <label class="campo-etiqueta">¿Para cuándo? (opcional)<input class="campo" name="fecha" type="date"></label>
+      <label class="tilde"><input type="checkbox" name="mensual"> Se repite todos los meses</label>
+      <div class="hoja-acciones">
+        <button class="boton boton-suave" type="button" id="pago-cancelar">Cancelar</button>
+        <button class="boton boton-principal" type="submit">Guardar</button>
+      </div>
+      <button class="boton boton-peligro borrar-pago" type="button" id="pago-borrar" hidden>Borrar este pago</button>
+    </form>
+  </dialog>
+
+  <!-- CONFIRMACIONES -->
+  <dialog class="modal" id="modal">
+    <form method="dialog" class="modal-cuerpo">
+      <h2 id="modal-titulo"></h2>
+      <p id="modal-texto"></p>
+      <select class="campo" id="modal-select" hidden></select>
+      <input class="campo" id="modal-campo" autocomplete="off" hidden>
+      <div class="hoja-acciones">
+        <button class="boton boton-suave" value="no" id="modal-no">Cancelar</button>
+        <button class="boton boton-principal" value="si" id="modal-si">Sí</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- PRIMERA VEZ: CONTAR LA PLATA -->
+  <section class="pantalla" id="pantalla-inicio" hidden>
+    <div class="pantalla-cuerpo">
+      <h1 class="titulo">Contá tu plata</h1>
+      <p class="ayuda">Poné cuánto tenés hoy en cada lugar. Si algo está en cero, dejalo vacío. Después lo podés corregir.</p>
+      <form id="form-inicio"></form>
+    </div>
+  </section>
+
+  <!-- BLOQUEO CON PIN -->
+  <section class="pantalla pantalla-pin" id="pantalla-pin" hidden>
+    <div class="pin-cuerpo">
+      <p class="pin-titulo" id="pin-titulo">Poné tu PIN</p>
+      <div class="pin-puntos" id="pin-puntos"><i></i><i></i><i></i><i></i></div>
+      <div class="teclado teclado-pin" id="teclado-pin">
+        <button type="button">1</button><button type="button">2</button><button type="button">3</button>
+        <button type="button">4</button><button type="button">5</button><button type="button">6</button>
+        <button type="button">7</button><button type="button">8</button><button type="button">9</button>
+        <span></span><button type="button">0</button><button type="button" aria-label="Borrar">⌫</button>
+      </div>
+      <button type="button" class="boton boton-suave" id="pin-cancelar" hidden>Cancelar</button>
+    </div>
+  </section>
+
+  <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+</body>
+</html>

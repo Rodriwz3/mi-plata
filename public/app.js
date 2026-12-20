@@ -1,0 +1,1001 @@
+// Mi Plata — la interfaz. Los datos se guardan solo en este celular (localStorage).
+// Seguridad: todo texto que escribe el usuario se pone con textContent, nunca con innerHTML (evita XSS).
+
+import {
+  estadoInicial, nuevoMovimiento, leerMonto, saldos, totales, variacion, validarCopia,
+  nuevoPago, apartado, libre, pagar, diasHasta, pendiente,
+  MONEDAS, EXTRANJERAS, SIMBOLO,
+} from './dinero.js';
+import { obtenerCotizaciones } from './cotizacion.js';
+
+const CLAVE = 'mi-plata-datos';
+const CLAVE_COT = 'mi-plata-cot';
+const NOMBRE_MONEDA = { ARS: 'Pesos', USD: 'Dólares', EUR: 'Euros' };
+const SUGERENCIAS = {
+  gasto: ['Comida', 'Súper', 'Transporte', 'Salida', 'Peluquería', 'Ropa', 'Servicios'],
+  ingreso: ['Sueldo', 'Pago', 'Venta', 'Regalo'],
+  movimiento: ['Compré dólares', 'Saqué del cajero', 'Ahorro'],
+};
+
+// ---------- Utilidades ----------
+const $ = (sel) => document.querySelector(sel);
+const $$ = (sel) => [...document.querySelectorAll(sel)];
+
+function el(etiqueta, atributos = {}, ...hijos) {
+  const nodo = document.createElement(etiqueta);
+  for (const [clave, valor] of Object.entries(atributos)) {
+    if (valor === false || valor == null) continue;
+    if (clave === 'class') nodo.className = valor;
+    else if (clave.startsWith('on')) nodo.addEventListener(clave.slice(2), valor);
+    else nodo.setAttribute(clave, valor === true ? '' : valor);
+  }
+  for (const h of hijos.flat()) if (h != null && h !== false) nodo.append(h);
+  return nodo;
+}
+
+const svg = (etiqueta, atributos = {}) => {
+  const nodo = document.createElementNS('http://www.w3.org/2000/svg', etiqueta);
+  for (const [k, v] of Object.entries(atributos)) nodo.setAttribute(k, v);
+  return nodo;
+};
+
+const nf = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+function fmt(n, moneda = 'ARS', { signo = false } = {}) {
+  if (n == null || !Number.isFinite(n)) return '—';
+  const s = n < 0 ? '−' : signo && n > 0 ? '+' : '';
+  return `${s}${SIMBOLO[moneda]} ${nf.format(Math.abs(n))}`;
+}
+const reducido = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function fechaLarga(iso, opciones = { weekday: 'long', day: 'numeric', month: 'long' }) {
+  return new Date(`${iso}T12:00:00`).toLocaleDateString('es-AR', opciones);
+}
+function hoyISO() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+let temporizadorAviso;
+function avisar(texto) {
+  const a = $('#aviso');
+  a.textContent = texto;
+  a.classList.add('visible');
+  clearTimeout(temporizadorAviso);
+  temporizadorAviso = setTimeout(() => a.classList.remove('visible'), 2600);
+}
+
+function sacudir(nodo) {
+  nodo.classList.remove('sacudir');
+  void nodo.offsetWidth;
+  nodo.classList.add('sacudir');
+  navigator.vibrate?.(60);
+}
+
+// Número que "cuenta" hasta el valor nuevo.
+function animarNumero(nodo, valor, formato) {
+  const anterior = nodo._valor ?? 0;
+  nodo._valor = valor;
+  if (valor == null || reducido() || anterior === valor) { nodo.textContent = formato(valor); return; }
+  const inicio = performance.now();
+  const duracion = 700;
+  cancelAnimationFrame(nodo._anim);
+  const paso = (t) => {
+    const k = Math.min(1, (t - inicio) / duracion);
+    const suave = 1 - (1 - k) ** 3;
+    nodo.textContent = formato(k === 1 ? valor : Math.round(anterior + (valor - anterior) * suave));
+    if (k < 1) nodo._anim = requestAnimationFrame(paso);
+  };
+  nodo._anim = requestAnimationFrame(paso);
+}
+
+// ---------- Datos ----------
+function cargar() {
+  try {
+    const crudo = localStorage.getItem(CLAVE);
+    if (!crudo) return estadoInicial();
+    return validarCopia(JSON.parse(crudo)) ?? estadoInicial();
+  } catch {
+    return estadoInicial();
+  }
+}
+let estado = cargar();
+function guardar() {
+  try { localStorage.setItem(CLAVE, JSON.stringify(estado)); } catch { avisar('No se pudo guardar: el celular no tiene espacio'); }
+}
+
+let cot = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_COT)); } catch { return null; } })();
+const cotSimple = () => (cot?.USD || cot?.EUR ? { USD: cot.USD, EUR: cot.EUR } : null);
+
+async function actualizarCotizacion(manual = false) {
+  if (manual) $('#cot-actualizar').disabled = true;
+  try {
+    cot = await obtenerCotizaciones({ guardado: cot });
+    try { localStorage.setItem(CLAVE_COT, JSON.stringify(cot)); } catch { /* no hay espacio: se usa en memoria */ }
+    render();
+    if (manual) avisar(cot.offline ? 'Sin conexión: uso la última cotización guardada' : 'Cotización actualizada');
+  } finally {
+    if (manual) $('#cot-actualizar').disabled = false;
+  }
+}
+
+const cuenta = (id) => estado.cuentas.find((c) => c.id === id);
+const nombreCuenta = (id) => cuenta(id)?.nombre ?? 'Cuenta borrada';
+
+// ---------- Render ----------
+function render() {
+  renderArriba();
+  renderInicio();
+  renderCaja();
+  renderHistorial();
+  renderAjustes();
+}
+
+function renderArriba() {
+  $('#fecha-hoy').textContent = new Date().toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const chip = $('#chip-cot-texto');
+  chip.replaceChildren();
+  if (!cot?.USD) { chip.textContent = cot ? 'Sin cotización' : 'Buscando dólar…'; return; }
+  const { hoy, ayer } = cot.USD;
+  const pct = ayer ? ((hoy - ayer) / ayer) * 100 : 0;
+  chip.append(`US$1 = ${fmt(hoy)} `);
+  if (pct !== 0) chip.append(el('span', { class: pct > 0 ? 'sube' : 'baja' }, `${pct > 0 ? '▲' : '▼'} ${nf.format(Math.abs(pct).toFixed(1))}%`));
+}
+
+// Partes en otras monedas: "US$ 100 · € 20"
+function extras(bolsa) {
+  return EXTRANJERAS.filter((m) => bolsa[m]).map((m) => fmt(bolsa[m], m)).join('  ·  ');
+}
+
+function renderInicio() {
+  const t = totales(estado, cotSimple());
+  const s = saldos(estado);
+
+  const hayPagos = estado.pagos.length > 0;
+  const lib = libre(estado);
+  const ap = apartado(estado);
+  $('#disp-rotulo').textContent = hayPagos ? 'Libre para gastar' : 'Disponible para usar';
+  animarNumero($('#disp-ars'), hayPagos ? lib.ARS : t.disponible.ARS, (v) => fmt(v));
+  $('#disp-ars').classList.toggle('negativo', hayPagos && lib.ARS < 0);
+  const extra = extras(hayPagos ? lib : t.disponible);
+  $('#disp-extra').textContent = extra ? `+ ${extra}` : '';
+  const lineaAp = $('#disp-apartado');
+  lineaAp.hidden = !hayPagos;
+  if (hayPagos) {
+    lineaAp.replaceChildren(
+      'Tenés ', el('b', {}, fmt(t.disponible.ARS)), ' y ', el('b', {}, [fmt(ap.ARS), extras(ap) ? ` + ${extras(ap)}` : '']), ' están apartados para pagos.',
+      lib.ARS < 0 ? ` Te faltan ${fmt(-lib.ARS)} para cubrirlos.` : '');
+  }
+  renderPagos();
+  $('#tot-fisico').textContent = fmt(t.fisico.enPesos ?? t.fisico.ARS);
+  $('#tot-virtual').textContent = fmt(t.virtual.enPesos ?? t.virtual.ARS);
+  const f = Math.max(0, t.fisico.enPesos ?? t.fisico.ARS);
+  const v = Math.max(0, t.virtual.enPesos ?? t.virtual.ARS);
+  $('#reparto-fisico').style.width = f + v ? `${(f / (f + v)) * 100}%` : '0%';
+
+  const lista = $('#lista-cuentas');
+  lista.replaceChildren(...estado.cuentas.filter((c) => c.tipo !== 'caja').map((c) => {
+    const b = s[c.id];
+    const montos = MONEDAS.filter((m) => b[m] || m === 'ARS').map((m, i) => el('span', { class: `${i ? 'chico' : ''} ${b[m] < 0 ? 'negativo' : ''}` }, fmt(b[m], m)));
+    return el('li', {},
+      el('button', { class: 'cuenta', type: 'button', onclick: () => corregirSaldo(c.id), 'aria-label': `${c.nombre}: corregir saldo` },
+        el('span', { class: 'cuenta-icono', 'aria-hidden': 'true' }, c.icono),
+        el('span', {}, el('span', { class: 'cuenta-nombre' }, c.nombre), el('span', { class: 'cuenta-tipo' }, c.tipo === 'fisico' ? 'En la mano' : 'Virtual')),
+        el('span', { class: 'cuenta-montos' }, montos)));
+  }));
+
+  const caja = t.caja;
+  const partes = [caja.ARS ? fmt(caja.ARS) : null, extras(caja) || null].filter(Boolean);
+  $('#mini-monto').textContent = partes.length ? partes.join(' + ') : 'Vacía';
+  const prog = progresoMeta(t);
+  $('#mini-meta').textContent = prog == null ? '' : `${Math.floor(prog * 100)}%`;
+  $('#mini-anillo').style.strokeDashoffset = String(100.5 * (1 - (prog ?? 0)));
+
+  animarNumero($('#todo-pesos'), t.todo.enPesos ?? t.todo.ARS, (x) => fmt(x));
+  const ext = extras(t.todo);
+  $('#todo-detalle').textContent = !ext ? 'Todo en pesos'
+    : t.todo.enPesos == null ? `Son ${fmt(t.todo.ARS)} + ${ext} (falta la cotización para sumarlos)`
+      : `Son ${fmt(t.todo.ARS)} + ${ext}, con el dólar del Banco Central`;
+}
+
+function textoCuando(p) {
+  const d = diasHasta(p.fecha);
+  if (!pendiente(p)) return [`Pagado ✓ · el próximo es el ${fechaLarga(p.fecha, { day: 'numeric', month: 'long' })}`, 'pagado'];
+  if (d == null) return [p.mensual ? 'Todos los meses' : 'Sin fecha', ''];
+  const rep = p.mensual ? ' · todos los meses' : '';
+  if (d < 0) return [`Venció hace ${-d} ${d === -1 ? 'día' : 'días'}${rep}`, 'vencido'];
+  if (d === 0) return [`Hoy${rep}`, 'urgente'];
+  if (d === 1) return [`Mañana${rep}`, 'urgente'];
+  if (d <= 7) return [`En ${d} días${rep}`, 'urgente'];
+  return [`${fechaLarga(p.fecha, { day: 'numeric', month: 'long' })}${rep}`, ''];
+}
+
+function renderPagos() {
+  const lista = $('#lista-pagos');
+  if (!estado.pagos.length) {
+    lista.replaceChildren(el('li', { class: 'pagos-vacio' }, 'Anotá lo que tenés que pagar (gimnasio, inglés…) y la app te separa esa plata.'));
+    return;
+  }
+  const orden = [...estado.pagos].sort((a, b) => (pendiente(b) - pendiente(a)) || (a.fecha ?? '9999').localeCompare(b.fecha ?? '9999'));
+  lista.replaceChildren(...orden.map((p) => {
+    const [cuando, clase] = textoCuando(p);
+    return el('li', { class: 'pago' },
+      el('button', { type: 'button', class: 'pago-info', onclick: () => abrirPago(p), 'aria-label': `Editar ${p.nombre}` },
+        el('span', { class: 'pago-nombre' }, p.nombre),
+        el('span', { class: `pago-cuando ${clase}` }, cuando)),
+      el('span', { class: `pago-monto ${clase === 'pagado' ? 'pago-hecho' : ''}` }, fmt(p.monto, p.moneda)),
+      clase === 'pagado' ? el('span', { class: 'pagar-listo', 'aria-hidden': 'true' }, '✓')
+        : el('button', { type: 'button', class: 'pagar', onclick: () => pagarPago(p) }, 'Pagar'));
+  }));
+}
+
+// Cuánto de la meta está cubierto (0 a 1), pasando todo a la moneda de la meta.
+function progresoMeta(t) {
+  if (!estado.meta) return null;
+  const { monto, moneda } = estado.meta;
+  let tengo;
+  if (moneda === 'ARS') tengo = t.caja.enPesos ?? t.caja.ARS;
+  else {
+    const valor = cot?.[moneda]?.hoy;
+    tengo = valor && t.caja.enPesos != null ? t.caja.enPesos / valor : t.caja[moneda];
+  }
+  return Math.max(0, Math.min(1, tengo / monto));
+}
+
+function renderCaja() {
+  const c = cotSimple();
+  const t = totales(estado, c);
+  const caja = t.caja;
+  const prog = progresoMeta(t);
+
+  $('#dial-progreso').style.strokeDashoffset = String(552.9 * (1 - (prog ?? 0)));
+  $('#dial-porcentaje').textContent = prog == null ? 'Sin meta' : `${Math.floor(prog * 100)}%`;
+  $('#dial-porcentaje').classList.toggle('sin-meta', prog == null);
+  $('#dial-meta').textContent = prog == null ? 'Tocá para elegir una' : `de ${fmt(estado.meta.monto, estado.meta.moneda)}`;
+  animarNumero($('#caja-total'), caja.enPesos ?? caja.ARS, (v) => fmt(v));
+
+  const filas = MONEDAS.filter((m) => caja[m] || m === 'ARS').map((m) => el('li', {},
+    el('span', {}, NOMBRE_MONEDA[m]),
+    el('span', { class: 'valor' }, fmt(caja[m], m),
+      m !== 'ARS' && c?.[m]?.hoy ? el('span', { class: 'equiv' }, `hoy son ${fmt(caja[m] * c[m].hoy)}`) : null)));
+  $('#caja-separado').replaceChildren(...filas);
+
+  const v = variacion(estado, c);
+  const tieneDivisas = EXTRANJERAS.some((m) => caja[m] > 0);
+  const caja2 = $('#caja-variacion');
+  caja2.replaceChildren();
+  if (tieneDivisas && v.vsAyer != null) {
+    const dato = (titulo, n) => el('div', { class: 'dato' },
+      el('p', {}, titulo),
+      el('strong', { class: n > 0 ? 'sube' : n < 0 ? 'baja' : '' }, `${n > 0 ? '▲ ' : n < 0 ? '▼ ' : ''}${fmt(n, 'ARS', { signo: true })}`));
+    caja2.append(
+      dato('Hoy vs. el día anterior', v.vsAyer),
+      dato(v.desdeCompra >= 0 ? 'Ganás desde que los guardaste' : 'Perdés desde que los guardaste', v.desdeCompra),
+    );
+  }
+
+  renderGrafico();
+}
+
+function renderGrafico() {
+  const fig = $('#grafico');
+  const h = cot?.USD?.historia ?? [];
+  if (h.length < 2) { fig.hidden = true; return; }
+  fig.hidden = false;
+  const valores = h.map((x) => x.valor);
+  const min = Math.min(...valores);
+  const max = Math.max(...valores);
+  const rango = max - min || 1;
+  const puntos = h.map((x, i) => [(i / (h.length - 1)) * 300, 72 - ((x.valor - min) / rango) * 64]);
+  const linea = puntos.map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ');
+  const g = $('#grafico-svg');
+  g.replaceChildren(
+    svg('polygon', { class: 'area-graf', points: `0,80 ${linea} 300,80` }),
+    svg('polyline', { class: 'linea-graf', points: linea }),
+  );
+  const corta = (iso) => fechaLarga(iso, { day: 'numeric', month: 'numeric' });
+  $('#grafico-pie').replaceChildren(
+    el('span', {}, `${corta(h[0].fecha)}: ${fmt(h[0].valor)}`),
+    el('span', {}, `${corta(h.at(-1).fecha)}: ${fmt(h.at(-1).valor)}`),
+  );
+}
+
+const ICONO_MOV = { gasto: '−', ingreso: '+', movimiento: '⇄', ajuste: '✎' };
+const NOMBRE_MOV = { gasto: 'Gasto', ingreso: 'Ingreso', movimiento: 'Movimiento', ajuste: 'Saldo inicial' };
+
+function renderHistorial() {
+  const cont = $('#historial');
+  const movs = [...estado.movimientos].reverse()
+    .sort((a, b) => (b.fecha + b.hora).localeCompare(a.fecha + a.hora));
+  if (!movs.length) {
+    cont.replaceChildren(el('p', { class: 'vacio' }, 'Todavía no cargaste nada. Tocá el + para anotar tu primer gasto.'));
+    return;
+  }
+  const dias = new Map();
+  for (const m of movs) { if (!dias.has(m.fecha)) dias.set(m.fecha, []); dias.get(m.fecha).push(m); }
+  const hoy = hoyISO();
+  const ayerD = new Date(); ayerD.setDate(ayerD.getDate() - 1);
+  const ayer = `${ayerD.getFullYear()}-${String(ayerD.getMonth() + 1).padStart(2, '0')}-${String(ayerD.getDate()).padStart(2, '0')}`;
+
+  cont.replaceChildren(...[...dias].map(([fecha, lista]) => {
+    const gastado = lista.filter((m) => m.tipo === 'gasto' && m.moneda === 'ARS').reduce((s, m) => s + m.monto, 0);
+    return el('section', { class: 'dia' },
+      el('p', { class: 'dia-titulo' },
+        el('span', {}, fecha === hoy ? 'Hoy' : fecha === ayer ? 'Ayer' : fechaLarga(fecha)),
+        gastado ? el('span', {}, `Gastaste ${fmt(gastado)}`) : null),
+      lista.map(filaMovimiento));
+  }));
+}
+
+function filaMovimiento(m) {
+  let monto;
+  let clase = '';
+  let detalle = nombreCuenta(m.cuenta);
+  if (m.tipo === 'gasto') { monto = fmt(-m.monto, m.moneda); clase = 'baja'; }
+  else if (m.tipo === 'ingreso') { monto = fmt(m.monto, m.moneda, { signo: true }); clase = 'sube'; }
+  else if (m.tipo === 'ajuste') { monto = fmt(m.monto, m.moneda, { signo: m.monto < 0 }); }
+  else {
+    monto = fmt(m.monto, m.moneda);
+    detalle = `${nombreCuenta(m.cuenta)} → ${nombreCuenta(m.destino)}`;
+  }
+  const cambio = m.tipo === 'movimiento' && m.monedaDestino !== m.moneda
+    ? el('span', { class: 'chico' }, `→ ${fmt(m.montoDestino, m.monedaDestino)} (a ${fmt(m.monto / m.montoDestino)})`) : null;
+  return el('button', { type: 'button', class: `mov ${m.retiroCaja ? 'retiro' : ''}`, onclick: () => borrarMovimiento(m) },
+    el('span', { class: 'mov-icono', 'aria-hidden': 'true' }, ICONO_MOV[m.tipo]),
+    el('span', { class: 'mov-texto' },
+      el('span', { class: 'mov-nota' }, m.nota || NOMBRE_MOV[m.tipo]),
+      el('span', { class: 'mov-cuenta' }, `${detalle} · ${m.hora}`),
+      m.retiroCaja ? el('span', { class: 'sello' }, 'Tocaste la caja fuerte') : null),
+    el('span', { class: `mov-monto ${clase}` }, monto, cambio));
+}
+
+function renderAjustes() {
+  const lista = $('#ajustes-cuentas');
+  const usadas = new Set(estado.movimientos.flatMap((m) => [m.cuenta, m.destino]));
+  lista.replaceChildren(...estado.cuentas.map((c) => el('li', {},
+    el('span', {}, `${c.icono} ${c.nombre}`),
+    c.tipo === 'caja' ? el('small', { class: 'ayuda' }, 'No se toca') : [
+      el('button', { class: 'mini', type: 'button', onclick: () => cambiarTipo(c) }, c.tipo === 'fisico' ? 'En la mano' : 'Virtual'),
+      el('button', { class: 'mini', type: 'button', onclick: () => renombrar(c) }, 'Nombre'),
+      el('button', { class: 'mini', type: 'button', disabled: usadas.has(c.id), title: usadas.has(c.id) ? 'Tiene movimientos' : null, onclick: () => borrarCuenta(c) }, 'Borrar'),
+    ])));
+
+  const fm = $('#form-meta');
+  if (document.activeElement !== fm.elements.monto) fm.elements.monto.value = estado.meta ? nf.format(estado.meta.monto) : '';
+  fm.elements.moneda.value = estado.meta?.moneda ?? 'USD';
+
+  $('#pin-estado').textContent = estado.pin
+    ? 'La app pide PIN al abrirla. Es una traba para que nadie mire si agarra tu celu, no un candado de banco.'
+    : 'Sin PIN: cualquiera que agarre tu celu desbloqueado puede ver tu plata.';
+  $('#pin-sacar').hidden = !estado.pin;
+  $('#pin-poner').textContent = estado.pin ? 'Cambiar PIN' : 'Poner PIN';
+
+  const dias = estado.ultimaCopia ? Math.floor((Date.now() - estado.ultimaCopia) / 864e5) : null;
+  $('#copia-estado').textContent = dias == null
+    ? 'Todavía no guardaste ninguna copia. Si se borran los datos del navegador, perdés todo.'
+    : dias === 0 ? 'Última copia: hoy.' : `Última copia: hace ${dias} ${dias === 1 ? 'día' : 'días'}.`;
+
+  const det = $('#cot-detalle');
+  if (!cot?.USD) det.textContent = 'Todavía no hay cotización. Necesitás internet la primera vez.';
+  else {
+    const eur = cot.EUR ? ` Euro: ${fmt(cot.EUR.hoy)}.` : '';
+    det.textContent = `Dólar del Banco Central: ${fmt(cot.USD.hoy)} (${fechaLarga(cot.USD.fecha)}).${eur} Es la cotización de referencia; al comprar en el banco se paga un poco más.${cot.offline ? ' Sin conexión: es la última guardada.' : ''}`;
+  }
+}
+
+// ---------- Navegación ----------
+const VISTAS = ['inicio', 'caja', 'historial', 'ajustes'];
+function irA(vista, { animar = true } = {}) {
+  if (!VISTAS.includes(vista)) vista = 'inicio';
+  for (const s of $$('.vista')) s.hidden = s.dataset.vista !== vista;
+  for (const b of $$('.tabs [data-ir]')) b.classList.toggle('activa', b.dataset.ir === vista);
+  if (location.hash.slice(1) !== vista) history.replaceState(null, '', `#${vista}`);
+  window.scrollTo(0, 0);
+  if (vista === 'caja' && animar && !reducido()) {
+    const p = $('#dial-perilla');
+    p.classList.remove('gira');
+    void p.getBoundingClientRect();
+    p.classList.add('gira');
+    const d = $('#dial-progreso');
+    const destino = d.style.strokeDashoffset;
+    d.style.transition = 'none';
+    d.style.strokeDashoffset = '552.9';
+    void d.getBoundingClientRect();
+    d.style.transition = '';
+    requestAnimationFrame(() => { d.style.strokeDashoffset = destino; });
+  }
+}
+$$('.tabs [data-ir]').forEach((b) => b.addEventListener('click', () => irA(b.dataset.ir)));
+$('#caja-mini').addEventListener('click', () => irA('caja'));
+$('#dial').addEventListener('click', () => {
+  if (estado.meta) return;
+  irA('ajustes');
+  setTimeout(() => $('#form-meta').elements.monto.focus(), 100);
+});
+window.addEventListener('hashchange', () => irA(location.hash.slice(1)));
+$('#chip-cot').addEventListener('click', () => irA('ajustes'));
+
+// Marcas del dial
+(() => {
+  const g = $('#marcas');
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    const larga = i % 5 === 0;
+    const r1 = larga ? 44 : 49;
+    g.append(svg('line', {
+      x1: (100 + Math.sin(a) * r1).toFixed(2), y1: (100 - Math.cos(a) * r1).toFixed(2),
+      x2: (100 + Math.sin(a) * 55).toFixed(2), y2: (100 - Math.cos(a) * 55).toFixed(2),
+      class: larga ? 'larga' : '',
+    }));
+  }
+})();
+
+// ---------- Modal genérico ----------
+function preguntar({ titulo, texto = '', si = 'Sí', no = 'Cancelar', peligro = false, campo = null, opciones = null, elegida = null }) {
+  const modal = $('#modal');
+  $('#modal-titulo').textContent = titulo;
+  $('#modal-texto').textContent = texto;
+  $('#modal-si').textContent = si;
+  $('#modal-no').textContent = no;
+  modal.classList.toggle('peligro', peligro);
+  const input = $('#modal-campo');
+  input.hidden = !campo;
+  input.value = campo?.valor ?? '';
+  input.placeholder = campo?.placeholder ?? '';
+  input.inputMode = campo?.modo ?? 'text';
+  const select = $('#modal-select');
+  select.hidden = !opciones;
+  if (opciones) select.replaceChildren(...opciones.map(([v, t]) => el('option', { value: v }, t)));
+  if (opciones && elegida) select.value = elegida;
+  return new Promise((resolver) => {
+    modal.returnValue = '';
+    modal.showModal();
+    if (campo) setTimeout(() => input.focus(), 50);
+    modal.addEventListener('close', () => {
+      const ok = modal.returnValue === 'si';
+      resolver(!ok ? null : { valor: input.value.trim(), opcion: select.value });
+    }, { once: true });
+  });
+}
+
+// ---------- Hoja de carga ----------
+const hoja = { tipo: 'gasto', moneda: 'ARS', cuenta: null, destino: null, monedaDestino: 'ARS', texto: '' };
+
+function cuentaPreferida() {
+  return estado.cuentas.find((c) => c.id === 'brubank')?.id ?? estado.cuentas.find((c) => c.tipo !== 'caja')?.id;
+}
+
+function abrirHoja(opciones = {}) {
+  Object.assign(hoja, { tipo: 'gasto', moneda: 'ARS', cuenta: cuentaPreferida(), destino: null, monedaDestino: 'ARS', texto: '' }, opciones);
+  if (hoja.tipo === 'movimiento' && !hoja.destino) hoja.destino = estado.cuentas.find((c) => c.id !== hoja.cuenta)?.id;
+  $('#campo-nota').value = '';
+  $('#campo-cambio').value = '';
+  $('#campo-precio').value = '';
+  renderHoja();
+  $('#hoja').showModal();
+}
+
+function textoVisor(texto) {
+  if (!texto) return '0';
+  const [entero, dec] = texto.split(',');
+  const conPuntos = (entero || '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return dec !== undefined ? `${conPuntos},${dec}` : conPuntos;
+}
+
+function chips(contenedor, items, activo, alElegir) {
+  $(contenedor).replaceChildren(...items.map(([id, texto, clase = '']) => el('button', {
+    type: 'button', class: `chip ${clase} ${id === activo ? 'activo' : ''}`, 'aria-pressed': String(id === activo), onclick: () => alElegir(id),
+  }, texto)));
+  $(contenedor).querySelector('.activo')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function renderHoja() {
+  const { tipo } = hoja;
+  for (const b of $$('#segmentos button')) b.classList.toggle('activo', b.dataset.tipo === tipo);
+  $('#visor-moneda').textContent = SIMBOLO[hoja.moneda];
+  $('#visor-monto').textContent = textoVisor(hoja.texto);
+
+  chips('#chips-moneda', MONEDAS.map((m) => [m, NOMBRE_MONEDA[m]]), hoja.moneda, (m) => { hoja.moneda = m; if (tipo !== 'movimiento') hoja.monedaDestino = m; renderHoja(); });
+
+  $('#etiqueta-cuenta').textContent = tipo === 'gasto' ? '¿De dónde salió?' : tipo === 'ingreso' ? '¿A dónde entró?' : '¿De dónde sale?';
+  const todas = estado.cuentas.map((c) => [c.id, `${c.icono} ${c.nombre}`, c.tipo === 'caja' ? 'caja' : '']);
+  chips('#chips-cuenta', todas, hoja.cuenta, (id) => {
+    hoja.cuenta = id;
+    if (hoja.destino === id) hoja.destino = estado.cuentas.find((c) => c.id !== id)?.id;
+    renderHoja();
+  });
+
+  const esMov = tipo === 'movimiento';
+  $('#bloque-destino').hidden = !esMov;
+  if (esMov) {
+    chips('#chips-destino', todas.filter(([id]) => id !== hoja.cuenta), hoja.destino, (id) => { hoja.destino = id; renderHoja(); });
+    chips('#chips-moneda-destino', MONEDAS.map((m) => [m, NOMBRE_MONEDA[m]]), hoja.monedaDestino, (m) => { hoja.monedaDestino = m; renderHoja(); });
+    const cambia = hoja.monedaDestino !== hoja.moneda;
+    $('#bloque-cambio').hidden = !cambia;
+    if (cambia) {
+      $('#etiqueta-cambio').textContent = `¿Cuántos ${NOMBRE_MONEDA[hoja.monedaDestino].toLowerCase()} recibiste?`;
+      actualizarPrecioImplicito();
+    }
+  }
+
+  const extranjeraEnCaja = tipo === 'ingreso' && hoja.cuenta === 'caja' && hoja.moneda !== 'ARS';
+  $('#bloque-precio').hidden = !extranjeraEnCaja;
+
+  chips('#sugerencias', SUGERENCIAS[tipo].map((s) => [s, s]), null, (s) => { $('#campo-nota').value = s; });
+
+  const sale = tipo === 'gasto' || esMov;
+  const deCaja = sale && hoja.cuenta === 'caja';
+  $('#hoja-guardar').textContent = deCaja ? 'Sacar de la caja' : tipo === 'gasto' ? 'Guardar gasto' : tipo === 'ingreso' ? 'Guardar ingreso' : 'Mover plata';
+  $('#hoja-guardar').classList.toggle('boton-peligro', deCaja);
+  $('#hoja-guardar').classList.toggle('boton-principal', !deCaja);
+
+  const monto = leerMonto(hoja.texto);
+  const aviso = $('#aviso-negativo');
+  const actual = saldos(estado)[hoja.cuenta]?.[hoja.moneda] ?? 0;
+  if (sale && monto && actual - monto < 0) {
+    aviso.hidden = false;
+    aviso.textContent = `${nombreCuenta(hoja.cuenta)} quedaría en ${fmt(actual - monto, hoja.moneda)}`;
+  } else aviso.hidden = true;
+}
+
+function actualizarPrecioImplicito() {
+  const monto = leerMonto(hoja.texto);
+  const recibe = leerMonto($('#campo-cambio').value);
+  const p = $('#precio-implicito');
+  if (monto && recibe && hoja.moneda === 'ARS') p.textContent = `Pagaste ${fmt(monto / recibe)} por cada ${hoja.monedaDestino === 'USD' ? 'dólar' : 'euro'}.`;
+  else if (monto && recibe && hoja.monedaDestino === 'ARS') p.textContent = `Te dieron ${fmt(recibe / monto)} por cada ${hoja.moneda === 'USD' ? 'dólar' : 'euro'}.`;
+  else p.textContent = '';
+}
+$('#campo-cambio').addEventListener('input', actualizarPrecioImplicito);
+$('#form-mov').addEventListener('submit', (e) => e.preventDefault());
+$('#modal-campo').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('#modal').close('si'); }
+});
+
+function tecla(t) {
+  if (t === '⌫') hoja.texto = hoja.texto.slice(0, -1);
+  else if (t === ',' || t === '.') { if (!hoja.texto.includes(',')) hoja.texto = `${hoja.texto || '0'},`; }
+  else if (/^\d$/.test(t)) {
+    const [entero, dec] = hoja.texto.split(',');
+    if (dec !== undefined && dec.length >= 2) return;
+    if (dec === undefined && entero.replace(/^0+/, '').length >= 12) return;
+    hoja.texto = hoja.texto === '0' ? t : hoja.texto + t;
+  }
+  renderHoja();
+}
+$$('#teclado button').forEach((b) => b.addEventListener('click', () => tecla(b.textContent)));
+$$('#segmentos button').forEach((b) => b.addEventListener('click', () => {
+  hoja.tipo = b.dataset.tipo;
+  if (hoja.tipo === 'movimiento') {
+    hoja.destino = estado.cuentas.find((c) => c.id !== hoja.cuenta)?.id;
+    hoja.monedaDestino = hoja.moneda;
+  }
+  renderHoja();
+}));
+$('#hoja-cancelar').addEventListener('click', () => $('#hoja').close());
+$('#boton-mas').addEventListener('click', () => abrirHoja());
+document.addEventListener('keydown', (e) => {
+  if (!$('#hoja').open || e.target.matches('input, textarea, select')) return;
+  if (/^[\d,.]$/.test(e.key)) tecla(e.key);
+  else if (e.key === 'Backspace') tecla('⌫');
+  else if (e.key === 'Enter') { e.preventDefault(); guardarHoja(); }
+});
+
+async function confirmarRetiro(monto, moneda) {
+  const uno = await preguntar({
+    titulo: '¿Sacar plata de la caja fuerte?',
+    texto: `Vas a sacar ${fmt(monto, moneda)}. Esta plata era para no tocarla.`,
+    si: 'Sí, la necesito', peligro: true,
+  });
+  if (!uno) return null;
+  const dos = await preguntar({
+    titulo: '¿Para qué la sacás?',
+    texto: 'Queda anotado en el historial, marcado en rojo.',
+    si: 'Sacar igual', peligro: true,
+    campo: { placeholder: 'Ej: emergencia médica' },
+  });
+  if (!dos) return null;
+  if (!dos.valor) { avisar('Escribí el motivo para poder sacarla'); return null; }
+  return dos.valor;
+}
+
+async function guardarHoja() {
+  const monto = leerMonto(hoja.texto);
+  if (!monto) { sacudir($('#visor')); return; }
+  const { tipo } = hoja;
+  const datos = { tipo, cuenta: hoja.cuenta, moneda: hoja.moneda, monto, nota: $('#campo-nota').value.trim() };
+  if (!hoja.cuenta) { avisar('Elegí una cuenta'); return; }
+
+  if (tipo === 'movimiento') {
+    if (!hoja.destino || hoja.destino === hoja.cuenta) { avisar('Elegí a dónde va la plata'); return; }
+    datos.destino = hoja.destino;
+    datos.monedaDestino = hoja.monedaDestino;
+    if (hoja.monedaDestino !== hoja.moneda) {
+      const recibe = leerMonto($('#campo-cambio').value);
+      if (!recibe) { avisar(`Poné cuántos ${NOMBRE_MONEDA[hoja.monedaDestino].toLowerCase()} recibiste`); $('#campo-cambio').focus(); return; }
+      datos.montoDestino = recibe;
+    }
+    const monDest = hoja.monedaDestino;
+    if (monDest !== 'ARS' && cot?.[monDest]?.hoy) datos.cotizacionDia = cot[monDest].hoy;
+  }
+  if (tipo === 'ingreso' && hoja.moneda !== 'ARS') {
+    const precio = leerMonto($('#campo-precio').value);
+    if (precio && hoja.cuenta === 'caja') datos.precio = precio;
+    if (cot?.[hoja.moneda]?.hoy) datos.cotizacionDia = cot[hoja.moneda].hoy;
+  }
+
+  const sale = tipo === 'gasto' || tipo === 'movimiento';
+  if (sale && hoja.cuenta === 'caja') {
+    $('#hoja').close();
+    const motivo = await confirmarRetiro(monto, hoja.moneda);
+    if (!motivo) { avisar('La caja fuerte quedó intacta'); return; }
+    datos.retiroCaja = true;
+    datos.nota = motivo;
+  }
+
+  estado.movimientos.push(nuevoMovimiento(datos));
+  guardar();
+  if ($('#hoja').open) $('#hoja').close();
+  render();
+
+  const queda = saldos(estado)[hoja.cuenta]?.[hoja.moneda] ?? 0;
+  if (tipo === 'movimiento' && hoja.destino === 'caja') { avisar('Guardado en la caja fuerte 🔒'); irA('caja'); }
+  else if (datos.retiroCaja) avisar('Retiro anotado. Quedó marcado en rojo.');
+  else if (tipo === 'gasto') avisar(`Listo. Te quedan ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}`);
+  else if (tipo === 'ingreso') avisar(`Entró. Ahora tenés ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}`);
+  else avisar('Plata movida');
+}
+$('#hoja-guardar').addEventListener('click', guardarHoja);
+
+// Botones de la caja fuerte
+$('#guardar-caja').addEventListener('click', () => abrirHoja({ tipo: 'movimiento', destino: 'caja', moneda: 'ARS', monedaDestino: 'USD' }));
+$('#sacar-caja').addEventListener('click', () => {
+  const s = saldos(estado).caja ?? {};
+  const moneda = MONEDAS.find((m) => s[m] > 0 && m === 'USD') ?? MONEDAS.find((m) => s[m] > 0) ?? 'USD';
+  abrirHoja({ tipo: 'gasto', cuenta: 'caja', moneda });
+});
+
+// ---------- Acciones sobre datos ----------
+async function borrarMovimiento(m) {
+  const r = await preguntar({
+    titulo: '¿Borrar este movimiento?',
+    texto: `${m.nota || NOMBRE_MOV[m.tipo]} — ${fmt(m.monto, m.moneda)}\nLos saldos se recalculan solos.`,
+    si: 'Borrar', peligro: true,
+  });
+  if (!r) return;
+  estado.movimientos = estado.movimientos.filter((x) => x.id !== m.id);
+  guardar();
+  render();
+  avisar('Movimiento borrado');
+}
+
+async function corregirSaldo(id) {
+  const s = saldos(estado)[id];
+  const r = await preguntar({
+    titulo: `¿Cuánto hay en ${nombreCuenta(id)}?`,
+    texto: 'Poné el saldo real y la app anota la diferencia.',
+    si: 'Corregir',
+    opciones: MONEDAS.map((m) => [m, `${NOMBRE_MONEDA[m]} (ahora ${fmt(s[m], m)})`]),
+    campo: { placeholder: 'Saldo real', modo: 'decimal' },
+  });
+  if (!r) return;
+  const real = r.valor.trim() === '0' ? 0 : leerMonto(r.valor);
+  if (real == null) { avisar('Ese monto no se entiende'); return; }
+  const dif = Math.round((real - s[r.opcion]) * 100) / 100;
+  if (!dif) { avisar('Ya estaba bien'); return; }
+  estado.movimientos.push(nuevoMovimiento({ tipo: 'ajuste', cuenta: id, moneda: r.opcion, monto: dif, nota: 'Corrección de saldo' }));
+  guardar();
+  render();
+  avisar(`${nombreCuenta(id)}: ${fmt(real, r.opcion)}`);
+}
+
+function cambiarTipo(c) {
+  c.tipo = c.tipo === 'fisico' ? 'virtual' : 'fisico';
+  guardar();
+  render();
+}
+
+async function renombrar(c) {
+  const r = await preguntar({ titulo: 'Nuevo nombre', si: 'Guardar', campo: { valor: c.nombre } });
+  if (!r?.valor) return;
+  c.nombre = r.valor.slice(0, 30);
+  guardar();
+  render();
+}
+
+async function borrarCuenta(c) {
+  const r = await preguntar({ titulo: `¿Borrar ${c.nombre}?`, si: 'Borrar', peligro: true });
+  if (!r) return;
+  estado.cuentas = estado.cuentas.filter((x) => x.id !== c.id);
+  guardar();
+  render();
+}
+
+$('#agregar-cuenta').addEventListener('click', async () => {
+  const r = await preguntar({
+    titulo: 'Nueva cuenta', si: 'Agregar',
+    campo: { placeholder: 'Ej: Ualá, Naranja X, alcancía' },
+    opciones: [['virtual', 'Virtual (app o banco)'], ['fisico', 'En la mano (efectivo)']],
+  });
+  if (!r?.valor) return;
+  const id = `${r.valor.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 20) || 'cuenta'}-${Date.now().toString(36)}`;
+  estado.cuentas.splice(estado.cuentas.length - 1, 0, { id, nombre: r.valor.slice(0, 30), tipo: r.opcion, icono: r.opcion === 'fisico' ? '👛' : '🏦' });
+  guardar();
+  render();
+  avisar('Cuenta agregada');
+});
+
+$('#form-meta').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.currentTarget.elements;
+  const monto = leerMonto(f.monto.value);
+  if (!f.monto.value.trim()) {
+    estado.meta = null;
+    guardar(); f.monto.blur(); render();
+    avisar('Caja fuerte sin meta');
+    return;
+  }
+  if (!monto) { avisar('Ese monto no se entiende'); return; }
+  estado.meta = { monto, moneda: f.moneda.value };
+  guardar();
+  f.monto.blur();
+  render();
+  avisar(`Meta: ${fmt(monto, f.moneda.value)}`);
+});
+
+$('#cot-actualizar').addEventListener('click', () => actualizarCotizacion(true));
+
+$('#borrar-todo').addEventListener('click', async () => {
+  const r = await preguntar({ titulo: '¿Borrar todo?', texto: 'Se borran todas las cuentas y movimientos de este celular. No se puede deshacer.', si: 'Borrar todo', peligro: true });
+  if (!r) return;
+  estado = estadoInicial();
+  guardar();
+  render();
+  mostrarInicio();
+});
+
+// ---------- Pagos que se vienen ----------
+let pagoEditando = null;
+
+function abrirPago(p = null) {
+  pagoEditando = p;
+  const f = $('#form-pago');
+  f.reset();
+  $('#pago-titulo').textContent = p ? 'Editar pago' : 'Nuevo pago';
+  $('#pago-borrar').hidden = !p;
+  if (p) {
+    f.elements.nombre.value = p.nombre;
+    f.elements.monto.value = nf.format(p.monto);
+    f.elements.moneda.value = p.moneda;
+    f.elements.fecha.value = p.fecha ?? '';
+    f.elements.mensual.checked = p.mensual;
+  }
+  $('#dialog-pago').showModal();
+}
+
+$('#agregar-pago').addEventListener('click', () => abrirPago());
+$('#pago-cancelar').addEventListener('click', () => $('#dialog-pago').close());
+$('#form-pago').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.currentTarget.elements;
+  const monto = leerMonto(f.monto.value);
+  if (!f.nombre.value.trim()) { avisar('Poné qué tenés que pagar'); f.nombre.focus(); return; }
+  if (!monto) { avisar('Poné cuánto es'); f.monto.focus(); return; }
+  const datos = { nombre: f.nombre.value, monto, moneda: f.moneda.value, fecha: f.fecha.value || null, mensual: f.mensual.checked };
+  if (pagoEditando) Object.assign(pagoEditando, nuevoPago({ ...datos, id: pagoEditando.id, pagado: pagoEditando.pagado }));
+  else estado.pagos.push(nuevoPago(datos));
+  guardar();
+  $('#dialog-pago').close();
+  render();
+  avisar(pagoEditando ? 'Pago actualizado' : `Apartados ${fmt(monto, datos.moneda)} para ${datos.nombre.trim()}`);
+});
+$('#pago-borrar').addEventListener('click', async () => {
+  const p = pagoEditando;
+  $('#dialog-pago').close();
+  const r = await preguntar({ titulo: `¿Borrar ${p.nombre}?`, texto: 'Esa plata deja de estar apartada.', si: 'Borrar', peligro: true });
+  if (!r) return;
+  estado.pagos = estado.pagos.filter((x) => x.id !== p.id);
+  guardar();
+  render();
+  avisar('Pago borrado');
+});
+
+async function pagarPago(p) {
+  const cuentas = estado.cuentas.filter((c) => c.tipo !== 'caja');
+  const s = saldos(estado);
+  const r = await preguntar({
+    titulo: `Pagar ${p.nombre}`,
+    texto: `¿De dónde sale la plata? Si pagaste otro monto, cambialo.${p.mensual ? '\nComo es mensual, la plata del mes que viene se vuelve a apartar 15 días antes.' : ''}`,
+    si: 'Pagado',
+    opciones: cuentas.map((c) => [c.id, `${c.nombre} (${fmt(s[c.id][p.moneda], p.moneda)})`]),
+    campo: { valor: nf.format(p.monto), modo: 'decimal' },
+    elegida: cuentaPreferida(),
+  });
+  if (!r) return;
+  const monto = leerMonto(r.valor);
+  if (!monto) { avisar('Ese monto no se entiende'); return; }
+  pagar(estado, p.id, { cuenta: r.opcion, monto });
+  guardar();
+  render();
+  avisar(`Pagaste ${p.nombre}. Te quedan ${fmt(saldos(estado)[r.opcion][p.moneda], p.moneda)} en ${nombreCuenta(r.opcion)}`);
+}
+
+// ---------- Copias de seguridad ----------
+const contenidoCopia = () => JSON.stringify(estado);
+
+function marcarCopia() { estado.ultimaCopia = Date.now(); guardar(); render(); }
+
+$('#copia-descargar').addEventListener('click', () => {
+  const url = URL.createObjectURL(new Blob([contenidoCopia()], { type: 'application/json' }));
+  el('a', { href: url, download: `mi-plata-${hoyISO()}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  marcarCopia();
+  avisar('Copia descargada');
+});
+
+async function restaurar(texto) {
+  if (texto.length > 5_000_000) { avisar('La copia es demasiado grande'); return; }
+  let nuevo;
+  try { nuevo = validarCopia(JSON.parse(texto)); } catch { nuevo = null; }
+  if (!nuevo) { avisar('Esa copia no es de Mi Plata o está rota. No cambié nada.'); return; }
+  const r = await preguntar({ titulo: '¿Restaurar la copia?', texto: `Tiene ${nuevo.movimientos.length} movimientos. Reemplaza lo que hay ahora.`, si: 'Restaurar', peligro: true });
+  if (!r) return;
+  estado = nuevo;
+  guardar();
+  render();
+  avisar('Copia restaurada');
+}
+
+$('#copia-archivo').addEventListener('change', async (e) => {
+  const archivo = e.target.files?.[0];
+  e.target.value = '';
+  if (archivo) restaurar(await archivo.text());
+});
+
+$('#copia-copiar').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(contenidoCopia());
+    marcarCopia();
+    avisar('Copia copiada. Guardala en Notas.');
+  } catch { avisar('No se pudo copiar'); }
+});
+
+$('#copia-pegar').addEventListener('click', async () => {
+  let texto = '';
+  try { texto = await navigator.clipboard.readText(); } catch { /* Safari puede negarlo: pido que lo pegue a mano */ }
+  if (!texto) {
+    const r = await preguntar({ titulo: 'Pegá la copia', si: 'Restaurar', campo: { placeholder: 'Mantené apretado y Pegar' } });
+    texto = r?.valor ?? '';
+  }
+  if (texto) restaurar(texto);
+});
+
+// ---------- Primera vez: contar la plata ----------
+function mostrarInicio() {
+  const form = $('#form-inicio');
+  const grupos = estado.cuentas.map((c) => el('div', { class: 'grupo-inicio' },
+    el('h2', {}, `${c.icono} ${c.nombre}`),
+    el('div', { class: 'campos' },
+      el('label', {}, 'Pesos', el('input', { class: 'campo', name: `${c.id}|ARS`, inputmode: 'decimal', autocomplete: 'off' })),
+      el('label', {}, 'Dólares', el('input', { class: 'campo', name: `${c.id}|USD`, inputmode: 'decimal', autocomplete: 'off' })),
+      c.tipo === 'caja' ? el('label', {}, '¿A cuánto compraste los dólares?', el('input', { class: 'campo', name: 'precio', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Opcional' })) : null)));
+  const meta = el('div', { class: 'grupo-inicio' },
+    el('h2', {}, '🎯 Meta de la caja fuerte'),
+    el('p', { class: 'ayuda' }, '¿Hasta cuánto querés juntar? Si todavía no sabés, dejalo vacío y lo ponés después en Ajustes.'),
+    el('div', { class: 'campos' },
+      el('label', {}, 'Monto', el('input', { class: 'campo', name: 'meta-monto', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Sin meta' })),
+      el('label', {}, 'Moneda', el('select', { class: 'campo', name: 'meta-moneda' },
+        MONEDAS.map((m) => el('option', { value: m, selected: m === 'USD' }, NOMBRE_MONEDA[m]))))));
+  form.replaceChildren(...grupos, meta,
+    el('button', { class: 'boton boton-principal', type: 'submit' }, 'Listo, contar mi plata'));
+  $('#pantalla-inicio').hidden = false;
+}
+
+$('#form-inicio').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const datos = new FormData(e.currentTarget);
+  const precio = leerMonto(datos.get('precio'));
+  const metaMonto = leerMonto(datos.get('meta-monto'));
+  estado.meta = metaMonto ? { monto: metaMonto, moneda: datos.get('meta-moneda') } : null;
+  for (const [clave, valor] of datos) {
+    if (clave === 'precio' || clave.startsWith('meta-')) continue;
+    const monto = leerMonto(valor);
+    if (!monto) continue;
+    const [cuentaId, moneda] = clave.split('|');
+    const extra = {};
+    if (moneda !== 'ARS') {
+      if (cuentaId === 'caja' && precio) extra.precio = precio;
+      if (cot?.[moneda]?.hoy) extra.cotizacionDia = cot[moneda].hoy;
+    }
+    estado.movimientos.push(nuevoMovimiento({ tipo: 'ajuste', cuenta: cuentaId, moneda, monto, nota: 'Saldo inicial', ...extra }));
+  }
+  estado.configurado = true;
+  guardar();
+  $('#pantalla-inicio').hidden = true;
+  render();
+  avisar('¡Listo! Esta es tu plata.');
+});
+
+// ---------- PIN ----------
+async function hashPin(pin) {
+  const datos = new TextEncoder().encode(`mi-plata:${pin}`);
+  const h = await crypto.subtle.digest('SHA-256', datos);
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+let pinModo = null; // 'abrir' | 'nuevo' | 'repetir'
+let pinTexto = '';
+let pinPrimero = '';
+
+function mostrarPin(modo) {
+  pinModo = modo;
+  pinTexto = '';
+  $('#pin-titulo').textContent = modo === 'abrir' ? 'Poné tu PIN' : modo === 'nuevo' ? 'Elegí un PIN de 4 números' : 'Repetilo';
+  $('#pin-cancelar').hidden = modo === 'abrir';
+  pintarPuntos();
+  $('#pantalla-pin').hidden = false;
+}
+function pintarPuntos() { $$('#pin-puntos i').forEach((p, i) => p.classList.toggle('lleno', i < pinTexto.length)); }
+
+async function teclaPin(t) {
+  if (t === '⌫') pinTexto = pinTexto.slice(0, -1);
+  else if (/^\d$/.test(t) && pinTexto.length < 4) pinTexto += t;
+  pintarPuntos();
+  if (pinTexto.length < 4) return;
+  const pin = pinTexto;
+  if (pinModo === 'abrir') {
+    if (await hashPin(pin) === estado.pin) { $('#pantalla-pin').hidden = true; pinModo = null; }
+    else { sacudir($('#pin-puntos')); pinTexto = ''; setTimeout(pintarPuntos, 300); }
+  } else if (pinModo === 'nuevo') {
+    pinPrimero = pin;
+    mostrarPin('repetir');
+  } else if (pinModo === 'repetir') {
+    if (pin === pinPrimero) {
+      estado.pin = await hashPin(pin);
+      guardar();
+      $('#pantalla-pin').hidden = true;
+      pinModo = null;
+      render();
+      avisar('PIN guardado');
+    } else { avisar('No coinciden. Probá de nuevo.'); mostrarPin('nuevo'); }
+  }
+}
+$$('#teclado-pin button').forEach((b) => b.addEventListener('click', () => teclaPin(b.textContent)));
+document.addEventListener('keydown', (e) => {
+  if ($('#pantalla-pin').hidden) return;
+  if (/^\d$/.test(e.key)) teclaPin(e.key);
+  else if (e.key === 'Backspace') teclaPin('⌫');
+});
+$('#pin-cancelar').addEventListener('click', () => { $('#pantalla-pin').hidden = true; pinModo = null; });
+$('#pin-poner').addEventListener('click', () => {
+  if (!crypto?.subtle) { avisar('El PIN funciona en la app publicada (https)'); return; }
+  mostrarPin('nuevo');
+});
+$('#pin-sacar').addEventListener('click', async () => {
+  const r = await preguntar({ titulo: '¿Sacar el PIN?', texto: 'La app se va a abrir sin pedir nada.', si: 'Sacar PIN', peligro: true });
+  if (!r) return;
+  estado.pin = null;
+  guardar();
+  render();
+});
+
+// Si la app estuvo en segundo plano más de un minuto, pide el PIN de nuevo.
+let ocultaDesde = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) ocultaDesde = Date.now();
+  else {
+    if (estado.pin && ocultaDesde && Date.now() - ocultaDesde > 60_000) mostrarPin('abrir');
+    if (!cot?.actualizado || Date.now() - cot.actualizado > 30 * 60_000) actualizarCotizacion();
+  }
+});
+
+// ---------- Arranque ----------
+render();
+irA(location.hash.slice(1), { animar: false });
+if (estado.pin) mostrarPin('abrir');
+if (!estado.configurado && !estado.movimientos.length) mostrarInicio();
+actualizarCotizacion();
+
+if ('serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

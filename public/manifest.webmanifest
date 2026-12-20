@@ -1,0 +1,16 @@
+{
+  "name": "Mi Plata",
+  "short_name": "Mi Plata",
+  "description": "Cuánta plata tengo, dónde está y mi caja fuerte.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#e8ede3",
+  "theme_color": "#e8ede3",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
