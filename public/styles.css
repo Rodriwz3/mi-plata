@@ -422,6 +422,135 @@ dialog::backdrop { background: rgba(4, 9, 6, .62); }
 .rev-si { width: 100%; margin-bottom: 10px; }
 .rev-form input { flex: 1; }
 
+/* =========================================================
+   Más vida: fondo que se mueve, brillos, vidrio e íconos propios
+   ========================================================= */
+:root { --vidrio: rgba(245, 248, 241, .62); --vidrio-borde: rgba(255, 255, 255, .55); }
+@media (prefers-color-scheme: dark) { :root { --vidrio: rgba(22, 33, 26, .55); --vidrio-borde: rgba(255, 255, 255, .07); } }
+
+/* ---- Fondo ---- */
+.fondo { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.mancha { position: absolute; width: 80vmax; height: 80vmax; border-radius: 50%; will-change: transform; }
+.m1 { left: -30vmax; top: -25vmax; background: radial-gradient(closest-side, rgba(46, 122, 76, .30), transparent); animation: deriva1 26s ease-in-out infinite alternate; }
+.m2 { right: -35vmax; top: 20vh; background: radial-gradient(closest-side, rgba(201, 162, 75, .30), transparent); animation: deriva2 32s ease-in-out infinite alternate; }
+.m3 { left: -10vmax; bottom: -45vmax; background: radial-gradient(closest-side, rgba(70, 150, 190, .20), transparent); animation: deriva3 38s ease-in-out infinite alternate; }
+@keyframes deriva1 { to { transform: translate(28vw, 30vh) scale(1.25); } }
+@keyframes deriva2 { to { transform: translate(-30vw, 25vh) scale(.85); } }
+@keyframes deriva3 { to { transform: translate(25vw, -35vh) scale(1.15); } }
+
+.particulas { position: absolute; inset: 0; }
+.particula {
+  position: absolute; left: var(--x); bottom: -40px; opacity: var(--op);
+  animation: subirFondo var(--dur) linear infinite; animation-delay: var(--retraso); will-change: transform;
+}
+@keyframes subirFondo { to { transform: translate(var(--deriva), -118vh) rotate(380deg); } }
+.moneda-fondo {
+  width: var(--tam); height: var(--tam); border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fbe7a8, var(--laton) 55%, #8f6c22);
+  box-shadow: inset 0 0 0 1.5px rgba(90, 67, 19, .35);
+}
+.signo { font: 800 var(--tam)/1 var(--redondeada); color: var(--verde); }
+
+/* ---- Paneles de vidrio ---- */
+.panel {
+  background: var(--vidrio); border: 1px solid var(--vidrio-borde); border-radius: 22px;
+  -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+  box-shadow: 0 10px 30px -18px rgba(10, 30, 18, .45);
+  padding: 4px 16px; margin-top: 16px;
+}
+.panel-cuentas .cuentas-cabeza { margin-top: 10px; }
+.panel .cuenta:last-child, .panel li:last-child .cuenta, .panel.separado li:last-child, .lista-pagos .pago:last-child { border-bottom: 0; }
+.panel.por-pagar { padding-top: 14px; padding-bottom: 8px; }
+.panel.todo { border-top: 1px solid var(--vidrio-borde); padding: 16px; margin: 16px 0 6px; }
+.panel.grafico { padding: 14px 16px; }
+.disponible { background: none; border-block: 0; isolation: isolate; overflow: hidden; }
+.disponible::before {
+  content: ''; position: absolute; inset: -60%; z-index: -1;
+  background:
+    repeating-radial-gradient(circle at 70% 30%, transparent 0 7px, var(--grabado) 7px 8px),
+    repeating-radial-gradient(circle at 20% 80%, transparent 0 9px, var(--grabado) 9px 10px);
+  animation: girarLento 90s linear infinite;
+}
+@keyframes girarLento { to { transform: rotate(360deg); } }
+
+/* ---- Número grande con brillo que lo recorre ---- */
+.monto-gigante {
+  background: linear-gradient(100deg, var(--tinta) 42%, var(--laton) 50%, var(--tinta) 58%) 0 0 / 260% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: brilloTexto 7s ease-in-out infinite;
+}
+.monto-gigante.negativo { background-image: linear-gradient(100deg, var(--rojo) 42%, #ffb3a6 50%, var(--rojo) 58%); }
+.monto-gigante.late { animation: latir .45s ease-out, brilloTexto 7s ease-in-out infinite; }
+@keyframes brilloTexto { 0%, 35% { background-position: 100% 0; } 65%, 100% { background-position: 0 0; } }
+
+/* ---- Brillos que cruzan la caja fuerte ---- */
+.caja-mini, .puerta { position: relative; }
+.caja-mini { overflow: hidden; }
+.caja-mini::after, .puerta::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(115deg, transparent 38%, rgba(255, 255, 255, .16) 50%, transparent 62%) 0 0 / 300% 100% no-repeat;
+  animation: barrido 5.5s ease-in-out infinite;
+}
+.puerta::after { animation-delay: 1.2s; }
+@keyframes barrido { 0%, 55% { background-position: 120% 0; } 100% { background-position: -20% 0; } }
+.anillo { filter: drop-shadow(0 0 3px rgba(201, 162, 75, .7)); }
+.dial-perilla { animation: balanceo 7s ease-in-out infinite; }
+@keyframes balanceo { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+.dial-progreso { animation: resplandor 3s ease-in-out infinite; }
+@keyframes resplandor { 50% { filter: drop-shadow(0 0 12px rgba(201, 162, 75, .85)); } }
+.remaches i { animation: destello 4s ease-in-out infinite; }
+.remaches i:nth-child(2) { animation-delay: 1s; } .remaches i:nth-child(3) { animation-delay: 2s; } .remaches i:nth-child(4) { animation-delay: 3s; }
+@keyframes destello { 0%, 80%, 100% { box-shadow: none; } 88% { box-shadow: 0 0 8px 2px rgba(255, 255, 255, .55); } }
+
+/* ---- Botón + que respira ---- */
+.tabs .tab-mas { position: relative; }
+.tabs .tab-mas::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--tinta);
+  animation: respirar 2.8s ease-out infinite; pointer-events: none;
+}
+@keyframes respirar { 0% { transform: scale(1); opacity: .5; } 100% { transform: scale(1.45); opacity: 0; } }
+
+/* ---- Detalles que laten ---- */
+.pago-cuando.urgente::before, .pago-cuando.vencido::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; vertical-align: 1px;
+  background: currentColor; animation: latido 1.4s ease-in-out infinite;
+}
+@keyframes latido { 50% { transform: scale(1.6); opacity: .45; } }
+.chip-cot .sube, .chip-cot .baja { display: inline-block; animation: flotar 2.2s ease-in-out infinite; }
+@keyframes flotar { 50% { transform: translateY(-2px); } }
+.mini.atencion { animation: llamar 2.4s ease-in-out infinite; }
+@keyframes llamar { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--laton) 25%, transparent); } }
+
+/* ---- Íconos propios ---- */
+.ico { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tile {
+  --c1: #43c47a; --c2: #1f8a4f;
+  flex: none; width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; color: #fff;
+  background: linear-gradient(145deg, var(--c1), var(--c2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -2px 4px rgba(0, 0, 0, .12), 0 6px 14px -7px var(--c2);
+  position: relative; overflow: hidden;
+}
+.tile::after { content: ''; position: absolute; inset: 0 0 50% 0; background: linear-gradient(rgba(255, 255, 255, .22), transparent); }
+.tile-chico { width: 34px; height: 34px; border-radius: 11px; }
+.tile-mini { width: 22px; height: 22px; border-radius: 7px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35); }
+.tile-mini .ico { stroke-width: 2.2; width: 66%; height: 66%; }
+.tile-verde { --c1: #4fd187; --c2: #1f8a4f; }
+.tile-violeta { --c1: #a68bff; --c2: #5b3fd6; }
+.tile-celeste { --c1: #4cc6ff; --c2: #1e78e6; }
+.tile-laton { --c1: #f3d885; --c2: #b3842a; }
+.tile-coral { --c1: #ff9478; --c2: #dd4636; }
+.tile-rosa { --c1: #ff8cc0; --c2: #cf3f86; }
+.tile-gris { --c1: #a9b5c1; --c2: #5d6a76; }
+.cuenta:active .tile, .mov:active .tile { transform: scale(.92); }
+.tile { transition: transform .15s; }
+.con-tile { display: inline-flex; align-items: center; gap: 10px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; }
+.chip.activo .tile-mini { box-shadow: 0 0 0 2px var(--papel); }
+.rev-pregunta { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.pagar-listo .ico { width: 18px; height: 18px; stroke-width: 2.6; }
+.lista-ajustes li > span.con-tile { flex: 1; }
+.grupo-inicio h2.con-tile { display: flex; }
+
 /* Sin animaciones: lo decide el celular o la opción de Ajustes (clase puesta desde app.js). */
 body.calmo *, body.calmo *::before, body.calmo *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }.rapidos { margin: -4px 0 12px; }
 .rapidos .chip { font-size: 14px; padding: 6px 12px; font-weight: 500; }

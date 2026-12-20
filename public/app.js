@@ -7,6 +7,7 @@ import {
   MONEDAS, EXTRANJERAS, SIMBOLO,
 } from './dinero.js';
 import { obtenerCotizaciones } from './cotizacion.js';
+import { tile, svgIcono } from './iconos.js';
 
 const CLAVE = 'mi-plata-datos';
 const CLAVE_COT = 'mi-plata-cot';
@@ -50,9 +51,9 @@ const CLAVE_ANIM = 'mi-plata-animaciones';
 function preferenciaAnim() { try { return localStorage.getItem(CLAVE_ANIM); } catch { return null; } }
 function reducido() {
   const p = preferenciaAnim();
-  if (p === 'si') return false;
   if (p === 'no') return true;
-  return matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (p === 'celu') return matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return false; // por defecto: con movimiento (lo pidió Rodri)
 }
 function aplicarAnim() { document.body.classList.toggle('calmo', reducido()); }
 
@@ -203,7 +204,7 @@ function renderInicio() {
     const montos = MONEDAS.filter((m) => b[m] || m === 'ARS').map((m, i) => el('span', { class: `${i ? 'chico' : ''} ${b[m] < 0 ? 'negativo' : ''}` }, fmt(b[m], m)));
     return el('li', {},
       el('button', { class: `cuenta ${resaltar.cuentas.has(c.id) ? `flash-${resaltar.cuentas.get(c.id)}` : ''}`, type: 'button', onclick: () => corregirSaldo(c.id), 'aria-label': `${c.nombre}: corregir saldo` },
-        el('span', { class: 'cuenta-icono', 'aria-hidden': 'true' }, c.icono),
+        tile(c.icono, c.color),
         el('span', {}, el('span', { class: 'cuenta-nombre' }, c.nombre), el('span', { class: 'cuenta-tipo' }, c.tipo === 'fisico' ? 'En la mano' : 'Virtual')),
         el('span', { class: 'cuenta-montos' }, montos)));
   }));
@@ -248,7 +249,7 @@ function renderPagos() {
         el('span', { class: 'pago-nombre' }, p.nombre),
         el('span', { class: `pago-cuando ${clase}` }, cuando)),
       el('span', { class: `pago-monto ${clase === 'pagado' ? 'pago-hecho' : ''}` }, fmt(p.monto, p.moneda)),
-      clase === 'pagado' ? el('span', { class: 'pagar-listo', 'aria-hidden': 'true' }, '✓')
+      clase === 'pagado' ? el('span', { class: 'pagar-listo', 'aria-hidden': 'true' }, svgIcono('check'))
         : el('button', { type: 'button', class: 'pagar', onclick: () => pagarPago(p) }, 'Pagar'));
   }));
 }
@@ -324,7 +325,7 @@ function renderGrafico() {
   );
 }
 
-const ICONO_MOV = { gasto: '−', ingreso: '+', movimiento: '⇄', ajuste: '✎' };
+const ICONO_MOV = { gasto: ['gasto', 'coral'], ingreso: ['ingreso', 'verde'], movimiento: ['movimiento', 'celeste'], ajuste: ['ajuste', 'gris'] };
 const NOMBRE_MOV = { gasto: 'Gasto', ingreso: 'Ingreso', movimiento: 'Movimiento', ajuste: 'Saldo inicial' };
 
 function renderHistorial() {
@@ -365,7 +366,7 @@ function filaMovimiento(m) {
   const cambio = m.tipo === 'movimiento' && m.monedaDestino !== m.moneda
     ? el('span', { class: 'chico' }, `→ ${fmt(m.montoDestino, m.monedaDestino)} (a ${fmt(m.monto / m.montoDestino)})`) : null;
   return el('button', { type: 'button', class: `mov ${m.retiroCaja ? 'retiro' : ''} ${m.id === resaltar.mov ? 'nuevo' : ''}`, onclick: () => borrarMovimiento(m) },
-    el('span', { class: 'mov-icono', 'aria-hidden': 'true' }, ICONO_MOV[m.tipo]),
+    m.retiroCaja ? tile('candado', 'coral', 'tile-chico') : tile(...ICONO_MOV[m.tipo], 'tile-chico'),
     el('span', { class: 'mov-texto' },
       el('span', { class: 'mov-nota' }, m.nota || NOMBRE_MOV[m.tipo]),
       el('span', { class: 'mov-cuenta' }, `${detalle} · ${m.hora}`),
@@ -377,7 +378,7 @@ function renderAjustes() {
   const lista = $('#ajustes-cuentas');
   const usadas = new Set(estado.movimientos.flatMap((m) => [m.cuenta, m.destino]));
   lista.replaceChildren(...estado.cuentas.map((c) => el('li', {},
-    el('span', {}, `${c.icono} ${c.nombre}`),
+    el('span', { class: 'con-tile' }, tile(c.icono, c.color, 'tile-chico'), c.nombre),
     c.tipo === 'caja' ? el('small', { class: 'ayuda' }, 'No se toca') : [
       el('button', { class: 'mini', type: 'button', onclick: () => cambiarTipo(c) }, c.tipo === 'fisico' ? 'En la mano' : 'Virtual'),
       el('button', { class: 'mini', type: 'button', onclick: () => renombrar(c) }, 'Nombre'),
@@ -427,6 +428,7 @@ function animarDial() {
     p.classList.remove('gira');
     void p.getBoundingClientRect();
     p.classList.add('gira');
+    p.addEventListener('animationend', () => p.classList.remove('gira'), { once: true });
     const d = $('#dial-progreso');
     const destino = d.style.strokeDashoffset;
     d.style.transition = 'none';
@@ -530,7 +532,7 @@ function renderHoja() {
   chips('#chips-moneda', MONEDAS.map((m) => [m, NOMBRE_MONEDA[m]]), hoja.moneda, (m) => { hoja.moneda = m; if (tipo !== 'movimiento') hoja.monedaDestino = m; renderHoja(); });
 
   $('#etiqueta-cuenta').textContent = tipo === 'gasto' ? '¿De dónde salió?' : tipo === 'ingreso' ? '¿A dónde entró?' : '¿De dónde sale?';
-  const todas = estado.cuentas.map((c) => [c.id, `${c.icono} ${c.nombre}`, c.tipo === 'caja' ? 'caja' : '']);
+  const todas = estado.cuentas.map((c) => [c.id, [tile(c.icono, c.color, 'tile-mini'), c.nombre], c.tipo === 'caja' ? 'caja' : '']);
   chips('#chips-cuenta', todas, hoja.cuenta, (id) => {
     hoja.cuenta = id;
     if (hoja.destino === id) hoja.destino = estado.cuentas.find((c) => c.id !== id)?.id;
@@ -678,7 +680,7 @@ async function guardarHoja() {
   limpiarResaltado();
 
   const queda = saldos(estado)[hoja.cuenta]?.[hoja.moneda] ?? 0;
-  if (tipo === 'movimiento' && hoja.destino === 'caja') { avisar('Guardado en la caja fuerte 🔒'); irA('caja', { animar: false }); moneda('entra'); }
+  if (tipo === 'movimiento' && hoja.destino === 'caja') { avisar('Guardado en la caja fuerte'); irA('caja', { animar: false }); moneda('entra'); }
   else if (datos.retiroCaja) { avisar('Retiro anotado. Quedó marcado en rojo.'); irA('caja', { animar: false }); moneda('sale'); }
   else if (tipo === 'gasto') avisar(`Listo. Te quedan ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}`);
   else if (tipo === 'ingreso') avisar(`Entró. Ahora tenés ${fmt(queda, hoja.moneda)} en ${nombreCuenta(hoja.cuenta)}`);
@@ -758,7 +760,9 @@ $('#agregar-cuenta').addEventListener('click', async () => {
   });
   if (!r?.valor) return;
   const id = `${r.valor.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 20) || 'cuenta'}-${Date.now().toString(36)}`;
-  estado.cuentas.splice(estado.cuentas.length - 1, 0, { id, nombre: r.valor.slice(0, 30), tipo: r.opcion, icono: r.opcion === 'fisico' ? '👛' : '🏦' });
+  const usados = new Set(estado.cuentas.map((c) => c.color));
+  const color = ['coral', 'rosa', 'gris', 'celeste', 'violeta', 'verde'].find((x) => !usados.has(x)) ?? 'gris';
+  estado.cuentas.splice(estado.cuentas.length - 1, 0, { id, nombre: r.valor.slice(0, 30), tipo: r.opcion, icono: r.opcion === 'fisico' ? 'monedas' : 'banco', color });
   guardar();
   render();
   avisar('Cuenta agregada');
@@ -819,7 +823,7 @@ function mostrarPasoRevision() {
   $('#rev-paso').textContent = `${i + 1} de ${lista.length}`;
   $('#rev-barra').style.width = `${(i / lista.length) * 100}%`;
   const c = cuenta(item.cuenta);
-  $('#rev-titulo').textContent = `${c?.icono ?? ''} ¿${c?.nombre ?? 'Esta cuenta'} sigue en`;
+  $('#rev-titulo').replaceChildren(tile(c?.icono ?? 'monedas', c?.color ?? 'gris', 'tile-chico'), ` ¿${c?.nombre ?? 'Esta cuenta'} sigue en`);
   $('#rev-monto').textContent = `${fmt(item.saldo, item.moneda)}?`;
   $('#rev-real').value = '';
   reanimar($('#rev-monto'), 'pop');
@@ -988,13 +992,13 @@ $('#copia-pegar').addEventListener('click', async () => {
 function mostrarInicio() {
   const form = $('#form-inicio');
   const grupos = estado.cuentas.map((c) => el('div', { class: 'grupo-inicio' },
-    el('h2', {}, `${c.icono} ${c.nombre}`),
+    el('h2', { class: 'con-tile' }, tile(c.icono, c.color, 'tile-chico'), c.nombre),
     el('div', { class: 'campos' },
       el('label', {}, 'Pesos', el('input', { class: 'campo', name: `${c.id}|ARS`, inputmode: 'decimal', autocomplete: 'off' })),
       el('label', {}, 'Dólares', el('input', { class: 'campo', name: `${c.id}|USD`, inputmode: 'decimal', autocomplete: 'off' })),
       c.tipo === 'caja' ? el('label', {}, '¿A cuánto compraste los dólares?', el('input', { class: 'campo', name: 'precio', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Opcional' })) : null)));
   const meta = el('div', { class: 'grupo-inicio' },
-    el('h2', {}, '🎯 Meta de la caja fuerte'),
+    el('h2', { class: 'con-tile' }, tile('meta', 'laton', 'tile-chico'), 'Meta de la caja fuerte'),
     el('p', { class: 'ayuda' }, '¿Hasta cuánto querés juntar? Si todavía no sabés, dejalo vacío y lo ponés después en Ajustes.'),
     el('div', { class: 'campos' },
       el('label', {}, 'Monto', el('input', { class: 'campo', name: 'meta-monto', inputmode: 'decimal', autocomplete: 'off', placeholder: 'Sin meta' })),
@@ -1116,16 +1120,33 @@ function moneda(sentido) {
   }, { once: true });
 }
 
+// Monedas y signos $ que suben flotando por el fondo.
+(() => {
+  const caja = $('#particulas');
+  for (let i = 0; i < 14; i++) {
+    const moneda = i % 3 !== 0;
+    const p = el('span', { class: moneda ? 'particula moneda-fondo' : 'particula signo' }, moneda ? '' : '$');
+    const dur = 18 + Math.random() * 16;
+    p.style.setProperty('--x', `${Math.random() * 100}%`);
+    p.style.setProperty('--deriva', `${(Math.random() - 0.5) * 120}px`);
+    p.style.setProperty('--tam', `${10 + Math.random() * 16}px`);
+    p.style.setProperty('--dur', `${dur}s`);
+    p.style.setProperty('--retraso', `${-Math.random() * dur}s`);
+    p.style.setProperty('--op', String(0.12 + Math.random() * 0.2));
+    caja.append(p);
+  }
+})();
+
 // ---------- Arranque ----------
 aplicarAnim();
-$('#animaciones').value = preferenciaAnim() ?? 'celu';
+$('#animaciones').value = preferenciaAnim() ?? 'si';
 $('#animaciones').addEventListener('change', (e) => {
   try {
-    if (e.target.value === 'celu') localStorage.removeItem(CLAVE_ANIM);
+    if (e.target.value === 'si') localStorage.removeItem(CLAVE_ANIM);
     else localStorage.setItem(CLAVE_ANIM, e.target.value);
   } catch { /* sin almacenamiento */ }
   aplicarAnim();
-  if (!reducido()) { reanimar($('#vista-ajustes'), 'entrando'); avisar('Animaciones activadas ✨'); }
+  if (!reducido()) { reanimar($('#vista-ajustes'), 'entrando'); avisar('Animaciones activadas'); }
   else avisar('Animaciones apagadas');
 });
 if (!reducido()) {

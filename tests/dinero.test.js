@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   estadoInicial, leerMonto, saldos, totales, variacion, validarCopia, nuevoMovimiento,
-  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar,
+  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar, COLORES,
 } from '../public/dinero.js';
 
 const COT = { USD: { hoy: 1624, ayer: 1610 }, EUR: { hoy: 1900, ayer: 1900 } };
@@ -189,4 +189,16 @@ test('aRevisar lista cada cuenta con sus monedas, la caja fuerte al final', () =
   ]);
   assert.deepEqual(aRevisar(e).map((x) => `${x.cuenta}:${x.moneda}`),
     ['efectivo:ARS', 'efectivo:USD', 'brubank:ARS', 'mercadopago:ARS', 'caja:ARS', 'caja:USD']);
+});
+
+test('las cuentas usan íconos propios (no emojis) y las copias viejas se migran', () => {
+  const e = estadoInicial();
+  assert.deepEqual(e.cuentas.map((c) => `${c.icono}/${c.color}`), ['billete/verde', 'tarjeta/violeta', 'billetera/celeste', 'caja/laton']);
+  const vieja = validarCopia({ version: 1, movimientos: [], cuentas: [
+    { id: 'efectivo', nombre: 'Efectivo', tipo: 'fisico', icono: '💵' },
+    { id: 'uala-1', nombre: 'Ualá', tipo: 'virtual', icono: '🏦' },
+    { id: 'chanchito', nombre: 'Chanchito', tipo: 'fisico', icono: '👛' },
+  ] });
+  assert.deepEqual(vieja.cuentas.map((c) => c.icono), ['billete', 'banco', 'monedas', 'caja']);
+  assert.ok(vieja.cuentas.every((c) => COLORES.includes(c.color)));
 });

@@ -6,16 +6,21 @@ export const MONEDAS = ['ARS', 'USD', 'EUR'];
 export const EXTRANJERAS = ['USD', 'EUR'];
 export const SIMBOLO = { ARS: '$', USD: 'US$', EUR: '€' };
 export const TIPOS = ['gasto', 'ingreso', 'movimiento', 'ajuste'];
+export const ICONOS_CUENTA = ['billete', 'tarjeta', 'billetera', 'banco', 'monedas', 'caja'];
+export const COLORES = ['verde', 'violeta', 'celeste', 'laton', 'coral', 'rosa', 'gris'];
+// Copias hechas cuando la app usaba emojis.
+const EMOJI_A_ICONO = { '💵': 'billete', '🟣': 'tarjeta', '🔵': 'billetera', '🔒': 'caja', '🏦': 'banco', '👛': 'monedas', '💰': 'monedas' };
+const COLOR_POR_ICONO = { billete: 'verde', tarjeta: 'violeta', billetera: 'celeste', caja: 'laton', banco: 'coral', monedas: 'rosa' };
 
 export function estadoInicial() {
   return {
     version: 1,
     configurado: false,
     cuentas: [
-      { id: 'efectivo', nombre: 'Efectivo', tipo: 'fisico', icono: '💵' },
-      { id: 'brubank', nombre: 'Brubank', tipo: 'virtual', icono: '🟣' },
-      { id: 'mercadopago', nombre: 'Mercado Pago', tipo: 'virtual', icono: '🔵' },
-      { id: 'caja', nombre: 'Caja fuerte', tipo: 'caja', icono: '🔒' },
+      { id: 'efectivo', nombre: 'Efectivo', tipo: 'fisico', icono: 'billete', color: 'verde' },
+      { id: 'brubank', nombre: 'Brubank', tipo: 'virtual', icono: 'tarjeta', color: 'violeta' },
+      { id: 'mercadopago', nombre: 'Mercado Pago', tipo: 'virtual', icono: 'billetera', color: 'celeste' },
+      { id: 'caja', nombre: 'Caja fuerte', tipo: 'caja', icono: 'caja', color: 'laton' },
     ],
     movimientos: [],
     pagos: [], // plata apartada para pagos que se vienen (gimnasio, inglés...)
@@ -186,7 +191,10 @@ export function validarCopia(obj) {
   for (const c of obj.cuentas) {
     if (!c || typeof c.id !== 'string' || typeof c.nombre !== 'string') return null;
     const tipo = c.id === 'caja' ? 'caja' : c.tipo === 'fisico' ? 'fisico' : 'virtual';
-    cuentas.push({ id: c.id.slice(0, 40), nombre: c.nombre.slice(0, 30), tipo, icono: String(c.icono ?? '💰').slice(0, 4) });
+    const icono = tipo === 'caja' ? 'caja'
+      : ICONOS_CUENTA.includes(c.icono) ? c.icono : EMOJI_A_ICONO[c.icono] ?? (tipo === 'fisico' ? 'monedas' : 'banco');
+    const color = COLORES.includes(c.color) ? c.color : COLOR_POR_ICONO[icono];
+    cuentas.push({ id: c.id.slice(0, 40), nombre: c.nombre.slice(0, 30), tipo, icono, color });
   }
   if (!cuentas.some((c) => c.id === 'caja')) cuentas.push(estadoInicial().cuentas.find((c) => c.id === 'caja'));
   const ids = new Set(cuentas.map((c) => c.id));
