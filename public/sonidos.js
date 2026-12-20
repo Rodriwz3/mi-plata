@@ -120,6 +120,8 @@ function moneda(t = 0, base = 1568) {
 }
 
 export const sonar = {
+  // Teclado del monto: un "tic" cortito y muy bajito, apenas se nota (como el clic del teclado del iPhone).
+  tecla() { ruido({ dur: 0.012, vol: 0.05, filtro: 3200 }); nota({ tipo: 'sine', f: 2100 + Math.random() * 150, dur: 0.018, vol: 0.02, ataque: 0.001 }); },
   toque() { tocar('toque', { vel: variar() }) || nota({ tipo: 'sine', f: 880, f2: 660, dur: 0.06, vol: 0.18 }); },
   pestaña() { tocar('pestana', { vol: 0.7, vel: variar() }) || nota({ tipo: 'sine', f: 520, f2: 780, dur: 0.09, vol: 0.18 }); },
   abrir() { tocar('abrir', { vol: 0.7 }) || nota({ tipo: 'sine', f: 400, f2: 900, dur: 0.16, vol: 0.2 }); },

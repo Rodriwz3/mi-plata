@@ -658,6 +658,7 @@ function tecla(t) {
   }
   renderHoja();
   reanimar($('#visor-monto'), 'pop');
+  sonar.tecla();
 }
 $$('#teclado button').forEach((b) => b.addEventListener('click', () => tecla(b.textContent)));
 $$('#segmentos button').forEach((b) => b.addEventListener('click', () => {
@@ -1296,7 +1297,7 @@ $('#sonidos').addEventListener('change', (e) => {
 });
 // Botones para escuchar cada sonido.
 const MUESTRAS = [['ok', 'Ding'], ['ingreso', 'Entra plata'], ['gasto', 'Gasto'], ['pagado', 'Pago hecho'],
-  ['cajaEntra', 'Caja fuerte'], ['cajaSale', 'Sacar de la caja'], ['festejo', 'Festejo'], ['error', 'Error']];
+  ['cajaEntra', 'Caja fuerte'], ['cajaSale', 'Sacar de la caja'], ['festejo', 'Festejo'], ['tecla', 'Teclado'], ['error', 'Error']];
 $('#probar-sonidos').replaceChildren(...MUESTRAS.map(([k, t]) => el('button', { type: 'button', class: 'chip', onclick: () => {
   despertarAudio();
   if (!preferenciaSonido()) { avisar('Primero prendé los sonidos'); return; }
