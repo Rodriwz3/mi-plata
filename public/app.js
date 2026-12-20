@@ -1112,7 +1112,7 @@ async function restaurar(texto) {
   if (texto.length > 5_000_000) { avisar('La copia es demasiado grande'); return; }
   let nuevo;
   try { nuevo = validarCopia(JSON.parse(texto)); } catch { nuevo = null; }
-  if (!nuevo) { avisar('Esa copia no es de Mi Plata o está rota. No cambié nada.'); return; }
+  if (!nuevo) { avisar('Esa copia no es de esta app o está rota. No cambié nada.'); return; }
   const r = await preguntar({ titulo: '¿Restaurar la copia?', texto: `Tiene ${nuevo.movimientos.length} movimientos. Reemplaza lo que hay ahora.`, si: 'Restaurar', peligro: true });
   if (!r) return;
   estado = nuevo;

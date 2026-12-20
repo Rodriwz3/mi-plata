@@ -1,6 +1,6 @@
 {
-  "name": "Mi Plata",
-  "short_name": "Mi Plata",
+  "name": "Coin",
+  "short_name": "Coin",
   "description": "Cuánta plata tengo, dónde está y mi caja fuerte.",
   "lang": "es",
   "start_url": "./",
