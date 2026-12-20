@@ -779,3 +779,4 @@ li:nth-child(3n) .tile .ico, .mov:nth-child(3n) .tile .ico { animation-delay: -1
 body.calmo *, body.calmo *::before, body.calmo *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 body.calmo .lluvia, body.calmo .rayos, body.calmo .estrellita { display: none; }.rapidos { margin: -4px 0 12px; }
 .rapidos .chip { font-size: 14px; padding: 6px 12px; font-weight: 500; }
+.probar-sonidos { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 14px; }

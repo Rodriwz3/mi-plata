@@ -1297,6 +1297,15 @@ $('#sonidos').addEventListener('change', (e) => {
   elegirSonido(e.target.value === 'si');
   if (e.target.value === 'si') { despertarAudio(); sonar.ok(); avisar('Sonidos prendidos'); } else avisar('Sonidos apagados');
 });
+// Botones para escuchar cada sonido.
+const MUESTRAS = [['ok', 'Ding'], ['ingreso', 'Entra plata'], ['gasto', 'Gasto'], ['pagado', 'Pago hecho'],
+  ['cajaEntra', 'Caja fuerte'], ['cajaSale', 'Sacar de la caja'], ['festejo', 'Festejo'], ['tecla', 'Teclado'], ['error', 'Error'], ['boing', 'Coin']];
+$('#probar-sonidos').replaceChildren(...MUESTRAS.map(([k, t]) => el('button', { type: 'button', class: 'chip', onclick: () => {
+  despertarAudio();
+  if (!preferenciaSonido()) { avisar('Primero prendé los sonidos'); return; }
+  setTimeout(() => sonar[k](), 60);
+} }, t)));
+
 // El iPhone solo deja sonar después de un toque: el primero "despierta" el audio.
 window.addEventListener('pointerdown', despertarAudio, { once: true, capture: true });
 

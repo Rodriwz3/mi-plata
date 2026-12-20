@@ -41,7 +41,7 @@ export function despertarAudio() {
   cargarGrabados();
 }
 
-// Sonidos grabados (pack libre CC0 de Kenney, en public/sonidos/). Se cargan con el primer toque.
+// Sonidos propios (hechos con herramientas/generar-sonidos.py, en public/sonidos/). Se cargan con el primer toque.
 const ARCHIVOS = ['toque', 'tecla', 'borrar-tecla', 'pestana', 'abrir', 'cerrar', 'monedas', 'monedas2', 'cerrojo',
   'clic-metal', 'puerta-cierra', 'puerta-abre', 'crujido', 'ok', 'pagado', 'festejo', 'error', 'borrar', 'boing',
   'pop', 'vuelta', 'paso1', 'paso2', 'brillo'];
@@ -128,12 +128,12 @@ export const sonar = {
   cerrar() { tocar('cerrar', { vol: 0.7 }) || nota({ tipo: 'sine', f: 800, f2: 380, dur: 0.14, vol: 0.16 }); },
   // Gasto: monedas que se van.
   gasto() { tocar('monedas2', { vel: variar() }) || nota({ tipo: 'triangle', f: 990, f2: 520, dur: 0.22, vol: 0.28 }); },
-  // Ingreso: puñado de monedas + brillo.
-  ingreso() { if (!tocar('monedas', { vel: variar() })) { moneda(0); return; } tocar('brillo', { t: 0.25, vol: 0.6 }); tocar('ok', { t: 0.35, vol: 0.6 }); },
-  // Plata a la caja fuerte: monedas, puerta que cierra y cerrojo.
-  cajaEntra() { if (!tocar('monedas')) { moneda(0); return; } tocar('puerta-cierra', { t: 0.5 }); tocar('cerrojo', { t: 0.85 }); },
+  // Ingreso: cascada de moneditas que termina en un ding.
+  ingreso() { tocar('monedas') || moneda(0); },
+  // Plata a la caja fuerte: moneditas, puerta pesada que cierra y cerrojo.
+  cajaEntra() { if (!tocar('monedas2')) { moneda(0); return; } tocar('puerta-cierra', { t: 0.3 }); tocar('cerrojo', { t: 0.6 }); },
   // Sacar de la caja: cerrojo, puerta que cruje y se abre.
-  cajaSale() { if (!tocar('cerrojo')) { nota({ tipo: 'sawtooth', f: 440, f2: 330, dur: 0.15, vol: 0.12 }); return; } tocar('puerta-abre', { t: 0.15 }); tocar('crujido', { t: 0.3, vol: 0.6 }); },
+  cajaSale() { if (!tocar('cerrojo')) { nota({ tipo: 'sawtooth', f: 440, f2: 330, dur: 0.15, vol: 0.12 }); return; } tocar('puerta-abre', { t: 0.15 }); },
   pagado() { if (!tocar('pagado')) { [523, 659, 784, 1047].forEach((f, i) => nota({ tipo: 'triangle', f, t: i * 0.08, dur: 0.25, vol: 0.22 })); return; } tocar('monedas2', { t: 0.15, vol: 0.7 }); },
   error() { tocar('error', { vol: 0.8 }) || nota({ tipo: 'square', f: 160, dur: 0.12, vol: 0.12 }); },
   ok() { tocar('ok') || nota({ tipo: 'sine', f: 660, dur: 0.1, vol: 0.2 }); },
@@ -157,5 +157,5 @@ export const sonar = {
   vuelta() { tocar('vuelta', { vel: variar() }) || nota({ tipo: 'sine', f: 300, f2: 1200, dur: 0.35, vol: 0.18 }); },
   baile() { [392, 494, 587, 494, 392, 587].forEach((f, i) => nota({ tipo: 'triangle', f, t: i * 0.2, dur: 0.15, vol: 0.12 })); },
   corre() { if (!grabados.paso1) return; for (let i = 0; i < 6; i++) tocar(i % 2 ? 'paso2' : 'paso1', { t: i * 0.13, vol: 0.5, vel: 1.4 }); },
-  festejo() { if (!tocar('festejo')) { moneda(0); return; } tocar('brillo', { t: 0.2, vol: 0.6 }); },
+  festejo() { tocar('festejo') || moneda(0); },
 };
