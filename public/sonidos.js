@@ -42,7 +42,7 @@ export function despertarAudio() {
 }
 
 // Sonidos grabados de Mixkit (licencia libre para usar en apps), en public/sonidos/. Se cargan con el primer toque.
-const ARCHIVOS = ['toque', 'tecla', 'borrar-tecla', 'pestana', 'abrir', 'cerrar', 'monedas', 'monedas2', 'cerrojo',
+const ARCHIVOS = ['toque', 'pestana', 'abrir', 'cerrar', 'monedas', 'monedas2', 'cerrojo',
   'clic-metal', 'puerta-cierra', 'puerta-abre', 'bolsa', 'ok', 'pagado', 'festejo', 'error', 'borrar', 'boing',
   'pop', 'vuelta', 'paso1', 'paso2', 'brillo'];
 const grabados = {};
@@ -121,8 +121,6 @@ function moneda(t = 0, base = 1568) {
 
 export const sonar = {
   toque() { tocar('toque', { vel: variar() }) || nota({ tipo: 'sine', f: 880, f2: 660, dur: 0.06, vol: 0.18 }); },
-  tecla() { tocar('tecla', { vol: 0.8, vel: variar() }) || nota({ tipo: 'triangle', f: 1200, dur: 0.045, vol: 0.16 }); },
-  borrarTecla() { tocar('borrar-tecla', { vol: 0.8 }) || nota({ tipo: 'triangle', f: 500, f2: 380, dur: 0.06, vol: 0.16 }); },
   pestaña() { tocar('pestana', { vol: 0.7, vel: variar() }) || nota({ tipo: 'sine', f: 520, f2: 780, dur: 0.09, vol: 0.18 }); },
   abrir() { tocar('abrir', { vol: 0.7 }) || nota({ tipo: 'sine', f: 400, f2: 900, dur: 0.16, vol: 0.2 }); },
   cerrar() { tocar('cerrar', { vol: 0.7 }) || nota({ tipo: 'sine', f: 800, f2: 380, dur: 0.14, vol: 0.16 }); },
@@ -141,15 +139,6 @@ export const sonar = {
   // Dial de la caja fuerte: clics de cerradura que giran.
   dial() { if (!tocar('clic-metal', { vol: 0.7 })) return; tocar('cerrojo', { t: 0.3, vol: 0.7 }); },
   candado() { tocar('cerrojo') || ruido({ dur: 0.03, vol: 0.3, filtro: 2200 }); },
-  // Coin "habla" con soniditos (como los personajes de los juegos): cada letra un blip con su tono.
-  charla(letra = 'a') {
-    if (!/[a-záéíóúñü0-9]/i.test(letra)) return;
-    const vocal = /[aeiouáéíóú]/i.test(letra);
-    const base = vocal ? 620 : 480;
-    const f = base * (0.9 + ((letra.toLowerCase().charCodeAt(0) * 37) % 23) / 70);
-    nota({ tipo: 'triangle', f, f2: f * 1.18, dur: 0.055, vol: 0.13, ataque: 0.004 });
-    nota({ tipo: 'sine', f: f * 2, dur: 0.04, vol: 0.04 });
-  },
   // Coin
   boing() { tocar('boing', { vel: variar() }) || nota({ tipo: 'sine', f: 220, f2: 660, dur: 0.18, vol: 0.28 }); },
   pop() { tocar('pop', { vol: 0.5, vel: variar() }) || nota({ tipo: 'sine', f: 700, f2: 1100, dur: 0.07, vol: 0.14 }); },

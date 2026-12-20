@@ -15,12 +15,10 @@ const POSES = ['saluda', 'salta', 'piensa', 'preocupado', 'baila', 'duerme', 'pu
 const POSE_DE = { feliz: 'saluda', festejo: 'salta', atento: 'piensa', preocupado: 'preocupado', bien: 'pulgar' };
 export const urlPose = (modelo, pose) => `./coin/${modelo}-${pose}.webp`;
 
-// Voz: 'personaje' (soniditos tipo videojuego mientras escribe), 'real' (voz del celu) o 'no'.
+// Voz: 'no' (solo globitos, lo normal) o 'real' (la voz del celu lee en voz alta).
+// Los soniditos de personaje se sacaron: a Rodri no le gustaron.
 export function preferenciaVoz() {
-  try {
-    const v = localStorage.getItem(CLAVE_VOZ);
-    return v === 'real' || v === 'no' ? v : 'personaje'; // la voz vieja ('si') pasa a personaje
-  } catch { return 'personaje'; }
+  try { return localStorage.getItem(CLAVE_VOZ) === 'real' ? 'real' : 'no'; } catch { return 'no'; }
 }
 export function elegirVoz(modo) {
   try { localStorage.setItem(CLAVE_VOZ, modo); } catch { /* sin espacio */ }
@@ -102,12 +100,10 @@ export function crearCoin(lugar, obtenerFrases) {
     reanimar(globo, 'globo-nuevo');
     if (document.body.classList.contains('calmo')) { globo.textContent = texto; return; }
     boton.classList.add('hablando');
-    const conCharla = preferenciaVoz() === 'personaje';
     let i = 0;
     escribiendo = setInterval(() => {
       i += 1;
       globo.textContent = texto.slice(0, i);
-      if (conCharla && i % 2 === 0) sonar.charla(texto[i - 1]);
       if (i >= texto.length) {
         clearInterval(escribiendo);
         if (!window.speechSynthesis?.speaking) boton.classList.remove('hablando');

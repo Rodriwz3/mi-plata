@@ -658,7 +658,6 @@ function tecla(t) {
   }
   renderHoja();
   reanimar($('#visor-monto'), 'pop');
-  if (t === '⌫') sonar.borrarTecla(); else sonar.tecla();
 }
 $$('#teclado button').forEach((b) => b.addEventListener('click', () => tecla(b.textContent)));
 $$('#segmentos button').forEach((b) => b.addEventListener('click', () => {
@@ -1145,7 +1144,6 @@ async function teclaPin(t) {
   if (t === '⌫') pinTexto = pinTexto.slice(0, -1);
   else if (/^\d$/.test(t) && pinTexto.length < 4) pinTexto += t;
   pintarPuntos();
-  if (t === '⌫') sonar.borrarTecla(); else sonar.tecla();
   if (pinTexto.length < 4) return;
   const pin = pinTexto;
   if (pinModo === 'abrir') {
@@ -1287,7 +1285,7 @@ $('#form-moni').addEventListener('submit', (e) => {
 });
 $('#form-moni').elements.voz.addEventListener('change', (e) => {
   elegirVoz(e.target.value);
-  avisar({ personaje: 'Coin habla con soniditos de personaje', real: 'Coin lee en voz alta cuando lo tocás', no: 'Coin habla solo con globitos' }[e.target.value]);
+  avisar({ real: 'Coin lee en voz alta cuando lo tocás', no: 'Coin habla solo con globitos' }[e.target.value]);
   moni.reaccionar('¡Hola! Así sueno ahora.', 'feliz');
 });
 
@@ -1299,7 +1297,7 @@ $('#sonidos').addEventListener('change', (e) => {
 });
 // Botones para escuchar cada sonido.
 const MUESTRAS = [['ok', 'Ding'], ['ingreso', 'Entra plata'], ['gasto', 'Gasto'], ['pagado', 'Pago hecho'],
-  ['cajaEntra', 'Caja fuerte'], ['cajaSale', 'Sacar de la caja'], ['festejo', 'Festejo'], ['tecla', 'Teclado'], ['error', 'Error'], ['boing', 'Coin']];
+  ['cajaEntra', 'Caja fuerte'], ['cajaSale', 'Sacar de la caja'], ['festejo', 'Festejo'], ['error', 'Error'], ['boing', 'Coin']];
 $('#probar-sonidos').replaceChildren(...MUESTRAS.map(([k, t]) => el('button', { type: 'button', class: 'chip', onclick: () => {
   despertarAudio();
   if (!preferenciaSonido()) { avisar('Primero prendé los sonidos'); return; }
