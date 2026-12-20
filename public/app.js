@@ -1278,7 +1278,7 @@ $('#coin-modelos').addEventListener('click', (e) => {
 pintarModelos();
 
 $('#form-moni').elements.nombre.value = estado.nombre ?? '';
-$('#form-moni').elements.voz.value = preferenciaVoz() ? 'si' : 'no';
+$('#form-moni').elements.voz.value = preferenciaVoz();
 $('#form-moni').addEventListener('submit', (e) => {
   e.preventDefault();
   estado.nombre = e.currentTarget.elements.nombre.value.trim().slice(0, 30);
@@ -1286,8 +1286,9 @@ $('#form-moni').addEventListener('submit', (e) => {
   avisar(estado.nombre ? `Listo, Coin te va a decir ${estado.nombre}` : 'Listo, Coin te saluda sin nombre');
 });
 $('#form-moni').elements.voz.addEventListener('change', (e) => {
-  elegirVoz(e.target.value === 'si');
-  avisar(e.target.value === 'si' ? 'Coin va a hablar cuando lo toques' : 'Coin habla solo con globitos');
+  elegirVoz(e.target.value);
+  avisar({ personaje: 'Coin habla con soniditos de personaje', real: 'Coin lee en voz alta cuando lo tocás', no: 'Coin habla solo con globitos' }[e.target.value]);
+  moni.reaccionar('¡Hola! Así sueno ahora.', 'feliz');
 });
 
 // ---------- Sonidos ----------

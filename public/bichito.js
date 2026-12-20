@@ -15,11 +15,15 @@ const POSES = ['saluda', 'salta', 'piensa', 'preocupado', 'baila', 'duerme', 'pu
 const POSE_DE = { feliz: 'saluda', festejo: 'salta', atento: 'piensa', preocupado: 'preocupado', bien: 'pulgar' };
 export const urlPose = (modelo, pose) => `./coin/${modelo}-${pose}.webp`;
 
+// Voz: 'personaje' (soniditos tipo videojuego mientras escribe), 'real' (voz del celu) o 'no'.
 export function preferenciaVoz() {
-  try { return localStorage.getItem(CLAVE_VOZ) !== 'no'; } catch { return true; }
+  try {
+    const v = localStorage.getItem(CLAVE_VOZ);
+    return v === 'real' || v === 'no' ? v : 'personaje'; // la voz vieja ('si') pasa a personaje
+  } catch { return 'personaje'; }
 }
-export function elegirVoz(si) {
-  try { localStorage.setItem(CLAVE_VOZ, si ? 'si' : 'no'); } catch { /* sin espacio */ }
+export function elegirVoz(modo) {
+  try { localStorage.setItem(CLAVE_VOZ, modo); } catch { /* sin espacio */ }
 }
 export function modeloElegido() {
   try {
@@ -28,11 +32,13 @@ export function modeloElegido() {
   } catch { return 'clasico'; }
 }
 
+// La mejor voz en español que tenga el celu: primero las "mejoradas" o "premium", y argentina si hay.
 function vozEspañol() {
-  const voces = window.speechSynthesis?.getVoices?.() ?? [];
-  return voces.find((v) => v.lang === 'es-AR')
-    ?? voces.find((v) => /^es-(US|MX|419)/.test(v.lang))
-    ?? voces.find((v) => v.lang?.startsWith('es'));
+  const voces = (window.speechSynthesis?.getVoices?.() ?? []).filter((v) => v.lang?.toLowerCase().startsWith('es'));
+  const puntos = (v) => (/premium|enhanced|mejorad|natural|neural/i.test(v.name) ? 100 : 0)
+    + (/es-AR/i.test(v.lang) ? 30 : /es-(US|MX|419)/i.test(v.lang) ? 15 : 0)
+    + (/google/i.test(v.name) ? 10 : 0) + (v.localService ? 2 : 0);
+  return voces.sort((a, b) => puntos(b) - puntos(a))[0];
 }
 
 // Monta a Coin en `lugar`. obtenerFrases() devuelve [{texto, animo}] con los datos de ese momento.
@@ -96,10 +102,12 @@ export function crearCoin(lugar, obtenerFrases) {
     reanimar(globo, 'globo-nuevo');
     if (document.body.classList.contains('calmo')) { globo.textContent = texto; return; }
     boton.classList.add('hablando');
+    const conCharla = preferenciaVoz() === 'personaje';
     let i = 0;
     escribiendo = setInterval(() => {
       i += 1;
       globo.textContent = texto.slice(0, i);
+      if (conCharla && i % 2 === 0) sonar.charla(texto[i - 1]);
       if (i >= texto.length) {
         clearInterval(escribiendo);
         if (!window.speechSynthesis?.speaking) boton.classList.remove('hablando');
@@ -108,15 +116,15 @@ export function crearCoin(lugar, obtenerFrases) {
   }
 
   function hablar(texto) {
-    if (!preferenciaVoz() || !window.speechSynthesis) return;
+    if (preferenciaVoz() !== 'real' || !window.speechSynthesis) return;
     try {
       speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(paraVoz(texto));
       const v = vozEspañol();
       if (v) u.voice = v;
       u.lang = v?.lang ?? 'es-AR';
-      u.pitch = 1.5;
-      u.rate = 1.08;
+      u.pitch = 1.05; // natural: la voz aguda sonaba a robot
+      u.rate = 1.02;
       u.onstart = () => boton.classList.add('hablando');
       u.onend = () => boton.classList.remove('hablando');
       speechSynthesis.speak(u);

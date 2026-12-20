@@ -1,7 +1,7 @@
 // Service worker: guarda una copia de la app para que abra sin internet.
 // Solo maneja archivos de la app; la cotización del Banco Central va directo a internet.
 
-const CACHE = 'mi-plata-v9';
+const CACHE = 'mi-plata-v10';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -13,6 +13,30 @@ const ARCHIVOS = [
   './charla.js',
   './bichito.js',
   './sonidos.js',
+  './sonidos/toque.mp3',
+  './sonidos/tecla.mp3',
+  './sonidos/borrar-tecla.mp3',
+  './sonidos/pestana.mp3',
+  './sonidos/abrir.mp3',
+  './sonidos/cerrar.mp3',
+  './sonidos/monedas.mp3',
+  './sonidos/monedas2.mp3',
+  './sonidos/cerrojo.mp3',
+  './sonidos/clic-metal.mp3',
+  './sonidos/puerta-cierra.mp3',
+  './sonidos/puerta-abre.mp3',
+  './sonidos/crujido.mp3',
+  './sonidos/ok.mp3',
+  './sonidos/pagado.mp3',
+  './sonidos/festejo.mp3',
+  './sonidos/error.mp3',
+  './sonidos/borrar.mp3',
+  './sonidos/boing.mp3',
+  './sonidos/pop.mp3',
+  './sonidos/vuelta.mp3',
+  './sonidos/paso1.mp3',
+  './sonidos/paso2.mp3',
+  './sonidos/brillo.mp3',
   './coin/clasico-saluda.webp',
   './coin/clasico-salta.webp',
   './coin/clasico-piensa.webp',

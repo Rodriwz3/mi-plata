@@ -38,7 +38,42 @@ export function despertarAudio() {
   o.connect(g).connect(maestro);
   o.start();
   o.stop(c.currentTime + 0.01);
+  cargarGrabados();
 }
+
+// Sonidos grabados (pack libre CC0 de Kenney, en public/sonidos/). Se cargan con el primer toque.
+const ARCHIVOS = ['toque', 'tecla', 'borrar-tecla', 'pestana', 'abrir', 'cerrar', 'monedas', 'monedas2', 'cerrojo',
+  'clic-metal', 'puerta-cierra', 'puerta-abre', 'crujido', 'ok', 'pagado', 'festejo', 'error', 'borrar', 'boing',
+  'pop', 'vuelta', 'paso1', 'paso2', 'brillo'];
+const grabados = {};
+let cargando = false;
+function cargarGrabados() {
+  if (cargando || !ctx) return;
+  cargando = true;
+  for (const n of ARCHIVOS) {
+    fetch(`./sonidos/${n}.mp3`)
+      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((b) => new Promise((ok, mal) => ctx.decodeAudioData(b, ok, mal)))
+      .then((buf) => { grabados[n] = buf; })
+      .catch(() => { /* sin ese sonido: se usa el de respaldo */ });
+  }
+}
+// Reproduce un sonido grabado. Devuelve false si todavía no está cargado.
+function tocar(nombre, { t = 0, vol = 1, vel = 1 } = {}) {
+  const c = audio();
+  const buf = grabados[nombre];
+  if (!c || !buf) return false;
+  const s = c.createBufferSource();
+  s.buffer = buf;
+  s.playbackRate.value = vel;
+  const g = c.createGain();
+  g.gain.value = vol;
+  s.connect(g).connect(maestro);
+  s.start(c.currentTime + t);
+  return true;
+}
+// Un poquito distinto cada vez, para que no suene repetido.
+const variar = () => 0.94 + Math.random() * 0.12;
 
 // Una nota con envolvente: tipo de onda, frecuencia (puede deslizar), cuándo, cuánto dura, volumen.
 function nota({ tipo = 'sine', f, f2 = null, t = 0, dur = 0.15, vol = 0.5, ataque = 0.005 }) {
@@ -85,35 +120,42 @@ function moneda(t = 0, base = 1568) {
 }
 
 export const sonar = {
-  toque() { nota({ tipo: 'sine', f: 880, f2: 660, dur: 0.06, vol: 0.18 }); },
-  tecla() { nota({ tipo: 'triangle', f: 1200 + Math.random() * 200, dur: 0.045, vol: 0.16 }); },
-  borrarTecla() { nota({ tipo: 'triangle', f: 500, f2: 380, dur: 0.06, vol: 0.16 }); },
-  pestaña() { nota({ tipo: 'sine', f: 520, f2: 780, dur: 0.09, vol: 0.18 }); },
-  abrir() { nota({ tipo: 'sine', f: 400, f2: 900, dur: 0.16, vol: 0.2 }); },
-  cerrar() { nota({ tipo: 'sine', f: 800, f2: 380, dur: 0.14, vol: 0.16 }); },
-  // Gasto: "chin" que baja.
-  gasto() { nota({ tipo: 'triangle', f: 990, f2: 520, dur: 0.22, vol: 0.28 }); ruido({ dur: 0.05, vol: 0.12, filtro: 5000 }); },
-  // Ingreso: cha-ching de caja registradora.
-  ingreso() { ruido({ dur: 0.06, vol: 0.25, filtro: 4000 }); moneda(0.05); moneda(0.2, 2093); },
-  // Plata a la caja fuerte: moneda + golpe metálico grave.
-  cajaEntra() { moneda(0); nota({ tipo: 'sine', f: 120, f2: 60, t: 0.45, dur: 0.35, vol: 0.5 }); ruido({ t: 0.45, dur: 0.12, vol: 0.3, filtro: 1800 }); },
-  // Sacar de la caja: alarma suave.
-  cajaSale() { [0, 0.18, 0.36].forEach((t) => nota({ tipo: 'sawtooth', f: 440, f2: 330, t, dur: 0.15, vol: 0.12 })); },
-  // Pago hecho: fanfarria cortita.
-  pagado() { [523, 659, 784, 1047].forEach((f, i) => nota({ tipo: 'triangle', f, t: i * 0.08, dur: 0.25, vol: 0.22 })); },
-  // Error o monto vacío.
-  error() { nota({ tipo: 'square', f: 160, dur: 0.12, vol: 0.12 }); nota({ tipo: 'square', f: 130, t: 0.13, dur: 0.16, vol: 0.12 }); },
-  ok() { nota({ tipo: 'sine', f: 660, dur: 0.1, vol: 0.2 }); nota({ tipo: 'sine', f: 990, t: 0.08, dur: 0.18, vol: 0.2 }); },
-  borrar() { nota({ tipo: 'sine', f: 600, f2: 120, dur: 0.3, vol: 0.22 }); ruido({ dur: 0.2, vol: 0.08, filtro: 1200 }); },
-  // Dial de la caja fuerte: clics de cerradura.
-  dial() { for (let i = 0; i < 6; i++) ruido({ t: i * 0.07, dur: 0.02, vol: 0.25, filtro: 2500 + i * 150 }); nota({ tipo: 'sine', f: 1800, t: 0.45, dur: 0.08, vol: 0.12 }); },
-  candado() { ruido({ dur: 0.03, vol: 0.3, filtro: 2200 }); nota({ tipo: 'sine', f: 1400, t: 0.05, dur: 0.1, vol: 0.15 }); },
+  toque() { tocar('toque', { vel: variar() }) || nota({ tipo: 'sine', f: 880, f2: 660, dur: 0.06, vol: 0.18 }); },
+  tecla() { tocar('tecla', { vol: 0.8, vel: variar() }) || nota({ tipo: 'triangle', f: 1200, dur: 0.045, vol: 0.16 }); },
+  borrarTecla() { tocar('borrar-tecla', { vol: 0.8 }) || nota({ tipo: 'triangle', f: 500, f2: 380, dur: 0.06, vol: 0.16 }); },
+  pestaña() { tocar('pestana', { vol: 0.7, vel: variar() }) || nota({ tipo: 'sine', f: 520, f2: 780, dur: 0.09, vol: 0.18 }); },
+  abrir() { tocar('abrir', { vol: 0.7 }) || nota({ tipo: 'sine', f: 400, f2: 900, dur: 0.16, vol: 0.2 }); },
+  cerrar() { tocar('cerrar', { vol: 0.7 }) || nota({ tipo: 'sine', f: 800, f2: 380, dur: 0.14, vol: 0.16 }); },
+  // Gasto: monedas que se van.
+  gasto() { tocar('monedas2', { vel: variar() }) || nota({ tipo: 'triangle', f: 990, f2: 520, dur: 0.22, vol: 0.28 }); },
+  // Ingreso: puñado de monedas + brillo.
+  ingreso() { if (!tocar('monedas', { vel: variar() })) { moneda(0); return; } tocar('brillo', { t: 0.25, vol: 0.6 }); tocar('ok', { t: 0.35, vol: 0.6 }); },
+  // Plata a la caja fuerte: monedas, puerta que cierra y cerrojo.
+  cajaEntra() { if (!tocar('monedas')) { moneda(0); return; } tocar('puerta-cierra', { t: 0.5 }); tocar('cerrojo', { t: 0.85 }); },
+  // Sacar de la caja: cerrojo, puerta que cruje y se abre.
+  cajaSale() { if (!tocar('cerrojo')) { nota({ tipo: 'sawtooth', f: 440, f2: 330, dur: 0.15, vol: 0.12 }); return; } tocar('puerta-abre', { t: 0.15 }); tocar('crujido', { t: 0.3, vol: 0.6 }); },
+  pagado() { if (!tocar('pagado')) { [523, 659, 784, 1047].forEach((f, i) => nota({ tipo: 'triangle', f, t: i * 0.08, dur: 0.25, vol: 0.22 })); return; } tocar('monedas2', { t: 0.15, vol: 0.7 }); },
+  error() { tocar('error', { vol: 0.8 }) || nota({ tipo: 'square', f: 160, dur: 0.12, vol: 0.12 }); },
+  ok() { tocar('ok') || nota({ tipo: 'sine', f: 660, dur: 0.1, vol: 0.2 }); },
+  borrar() { tocar('borrar') || nota({ tipo: 'sine', f: 600, f2: 120, dur: 0.3, vol: 0.22 }); },
+  // Dial de la caja fuerte: clics de cerradura que giran.
+  dial() { if (!grabados['clic-metal']) return; for (let i = 0; i < 4; i++) tocar('clic-metal', { t: i * 0.12, vol: 0.5, vel: 1.3 + i * 0.1 }); tocar('cerrojo', { t: 0.55, vol: 0.7 }); },
+  candado() { tocar('cerrojo') || ruido({ dur: 0.03, vol: 0.3, filtro: 2200 }); },
+  // Coin "habla" con soniditos (como los personajes de los juegos): cada letra un blip con su tono.
+  charla(letra = 'a') {
+    if (!/[a-záéíóúñü0-9]/i.test(letra)) return;
+    const vocal = /[aeiouáéíóú]/i.test(letra);
+    const base = vocal ? 620 : 480;
+    const f = base * (0.9 + ((letra.toLowerCase().charCodeAt(0) * 37) % 23) / 70);
+    nota({ tipo: 'triangle', f, f2: f * 1.18, dur: 0.055, vol: 0.13, ataque: 0.004 });
+    nota({ tipo: 'sine', f: f * 2, dur: 0.04, vol: 0.04 });
+  },
   // Coin
-  boing() { nota({ tipo: 'sine', f: 220, f2: 660, dur: 0.18, vol: 0.28 }); nota({ tipo: 'sine', f: 660, f2: 330, t: 0.18, dur: 0.15, vol: 0.18 }); },
-  pop() { nota({ tipo: 'sine', f: 700, f2: 1100, dur: 0.07, vol: 0.14 }); },
+  boing() { tocar('boing', { vel: variar() }) || nota({ tipo: 'sine', f: 220, f2: 660, dur: 0.18, vol: 0.28 }); },
+  pop() { tocar('pop', { vol: 0.5, vel: variar() }) || nota({ tipo: 'sine', f: 700, f2: 1100, dur: 0.07, vol: 0.14 }); },
   ronquido() { nota({ tipo: 'sine', f: 110, f2: 90, dur: 0.6, vol: 0.12, ataque: 0.2 }); },
-  vuelta() { nota({ tipo: 'sine', f: 300, f2: 1200, dur: 0.35, vol: 0.18 }); },
+  vuelta() { tocar('vuelta', { vel: variar() }) || nota({ tipo: 'sine', f: 300, f2: 1200, dur: 0.35, vol: 0.18 }); },
   baile() { [392, 494, 587, 494, 392, 587].forEach((f, i) => nota({ tipo: 'triangle', f, t: i * 0.2, dur: 0.15, vol: 0.12 })); },
-  corre() { for (let i = 0; i < 6; i++) ruido({ t: i * 0.11, dur: 0.03, vol: 0.18, filtro: 900 }); },
-  festejo() { [784, 988, 1175, 1568].forEach((f, i) => nota({ tipo: 'square', f, t: i * 0.07, dur: 0.18, vol: 0.07 })); moneda(0.3, 2093); },
+  corre() { if (!grabados.paso1) return; for (let i = 0; i < 6; i++) tocar(i % 2 ? 'paso2' : 'paso1', { t: i * 0.13, vol: 0.5, vel: 1.4 }); },
+  festejo() { if (!tocar('festejo')) { moneda(0); return; } tocar('brillo', { t: 0.2, vol: 0.6 }); },
 };
