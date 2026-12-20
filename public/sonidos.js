@@ -41,9 +41,9 @@ export function despertarAudio() {
   cargarGrabados();
 }
 
-// Sonidos propios (hechos con herramientas/generar-sonidos.py, en public/sonidos/). Se cargan con el primer toque.
+// Sonidos grabados de Mixkit (licencia libre para usar en apps), en public/sonidos/. Se cargan con el primer toque.
 const ARCHIVOS = ['toque', 'tecla', 'borrar-tecla', 'pestana', 'abrir', 'cerrar', 'monedas', 'monedas2', 'cerrojo',
-  'clic-metal', 'puerta-cierra', 'puerta-abre', 'crujido', 'ok', 'pagado', 'festejo', 'error', 'borrar', 'boing',
+  'clic-metal', 'puerta-cierra', 'puerta-abre', 'bolsa', 'ok', 'pagado', 'festejo', 'error', 'borrar', 'boing',
   'pop', 'vuelta', 'paso1', 'paso2', 'brillo'];
 const grabados = {};
 let cargando = false;
@@ -130,16 +130,16 @@ export const sonar = {
   gasto() { tocar('monedas2', { vel: variar() }) || nota({ tipo: 'triangle', f: 990, f2: 520, dur: 0.22, vol: 0.28 }); },
   // Ingreso: cascada de moneditas que termina en un ding.
   ingreso() { tocar('monedas') || moneda(0); },
-  // Plata a la caja fuerte: moneditas, puerta pesada que cierra y cerrojo.
-  cajaEntra() { if (!tocar('monedas2')) { moneda(0); return; } tocar('puerta-cierra', { t: 0.3 }); tocar('cerrojo', { t: 0.6 }); },
+  // Plata a la caja fuerte: bolsa de plata que cae y cerrojo metálico.
+  cajaEntra() { if (!tocar('bolsa')) { moneda(0); return; } tocar('puerta-cierra', { t: 0.4 }); },
   // Sacar de la caja: cerrojo, puerta que cruje y se abre.
   cajaSale() { if (!tocar('cerrojo')) { nota({ tipo: 'sawtooth', f: 440, f2: 330, dur: 0.15, vol: 0.12 }); return; } tocar('puerta-abre', { t: 0.15 }); },
-  pagado() { if (!tocar('pagado')) { [523, 659, 784, 1047].forEach((f, i) => nota({ tipo: 'triangle', f, t: i * 0.08, dur: 0.25, vol: 0.22 })); return; } tocar('monedas2', { t: 0.15, vol: 0.7 }); },
+  pagado() { if (!tocar('pagado')) { [523, 659, 784, 1047].forEach((f, i) => nota({ tipo: 'triangle', f, t: i * 0.08, dur: 0.25, vol: 0.22 })); return; } },
   error() { tocar('error', { vol: 0.8 }) || nota({ tipo: 'square', f: 160, dur: 0.12, vol: 0.12 }); },
   ok() { tocar('ok') || nota({ tipo: 'sine', f: 660, dur: 0.1, vol: 0.2 }); },
   borrar() { tocar('borrar') || nota({ tipo: 'sine', f: 600, f2: 120, dur: 0.3, vol: 0.22 }); },
   // Dial de la caja fuerte: clics de cerradura que giran.
-  dial() { if (!grabados['clic-metal']) return; for (let i = 0; i < 4; i++) tocar('clic-metal', { t: i * 0.12, vol: 0.5, vel: 1.3 + i * 0.1 }); tocar('cerrojo', { t: 0.55, vol: 0.7 }); },
+  dial() { if (!tocar('clic-metal', { vol: 0.7 })) return; tocar('cerrojo', { t: 0.3, vol: 0.7 }); },
   candado() { tocar('cerrojo') || ruido({ dur: 0.03, vol: 0.3, filtro: 2200 }); },
   // Coin "habla" con soniditos (como los personajes de los juegos): cada letra un blip con su tono.
   charla(letra = 'a') {

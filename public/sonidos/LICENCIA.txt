@@ -1,2 +1,2 @@
-Sonidos originales de Mi Plata, generados con herramientas/generar-sonidos.py.
-No son copias de ninguna app.
+Sonidos de Mixkit (mixkit.co), Mixkit Sound Effects Free License: se pueden usar dentro de esta app.
+No se permite redistribuirlos sueltos.
