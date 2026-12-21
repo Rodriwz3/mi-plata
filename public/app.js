@@ -1125,7 +1125,23 @@ const contenidoCopia = () => JSON.stringify(estado);
 
 function marcarCopia() { estado.ultimaCopia = Date.now(); guardar(); render(); }
 
-$('#copia-descargar').addEventListener('click', () => {
+// En el iPhone, compartir el archivo (Guardar en Archivos, WhatsApp, mail) anda mejor que descargarlo.
+async function guardarCopiaEnArchivo() {
+  const nombre = `coin-copia-${hoyISO()}.json`;
+  const archivo = new File([contenidoCopia()], nombre, { type: 'application/json' });
+  if (navigator.canShare?.({ files: [archivo] })) {
+    try {
+      await navigator.share({ files: [archivo], title: 'Copia de Coin' });
+      marcarCopia();
+      avisar('Copia guardada');
+    } catch { /* cerró sin guardar */ }
+    return;
+  }
+  $('#copia-descargar').click();
+}
+
+$('#copia-descargar').addEventListener('click', (e) => {
+  if (e.isTrusted && navigator.canShare) { guardarCopiaEnArchivo(); return; }
   const url = URL.createObjectURL(new Blob([contenidoCopia()], { type: 'application/json' }));
   el('a', { href: url, download: `mi-plata-${hoyISO()}.json` }).click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
@@ -1219,6 +1235,14 @@ $('#form-inicio').addEventListener('submit', (e) => {
   $('#pantalla-inicio').hidden = true;
   render();
   moni.presentarse();
+  setTimeout(async () => {
+    const r = await preguntar({
+      titulo: '¿Guardamos una copia ahora?',
+      texto: 'Así, si algún día se borra el celu o la app, recuperás todo en un toque. Guardala en Archivos o mandátela por WhatsApp.',
+      si: 'Guardar copia', no: 'Después',
+    });
+    if (r) guardarCopiaEnArchivo();
+  }, 2500);
 });
 
 // ---------- PIN ----------
@@ -1461,6 +1485,16 @@ if (estado.pin) mostrarPin('abrir');
 if (!estado.configurado && !estado.movimientos.length) mostrarInicio();
 else if (!estado.pin) setTimeout(() => moni.presentarse(), 500);
 actualizarCotizacion();
+
+// Que el iPhone no borre los datos por falta de espacio o por no usarla un tiempo.
+navigator.storage?.persist?.().catch(() => {});
+
+// En el iPhone, Safari y la app del ícono guardan los datos por separado: avisar si está abierta en Safari.
+(() => {
+  const esIphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instalada = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  $('#banda-safari').hidden = !(esIphone && !instalada);
+})();
 
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
