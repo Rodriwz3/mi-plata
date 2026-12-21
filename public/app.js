@@ -1459,3 +1459,40 @@ actualizarCotizacion();
 if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
+
+// ---------- Tirar para actualizar ----------
+// El iPhone no lo trae en las apps instaladas: arriba de todo, tirás para abajo, aparece Coin y al soltar recarga.
+(() => {
+  const caja = $('#tirar');
+  const texto = $('#tirar-texto');
+  const UMBRAL = 70;
+  let inicio = null;
+  let tirado = 0;
+  const mover = (y) => { caja.style.transform = `translate(-50%, ${y - 70}px)`; caja.style.opacity = String(Math.min(1, y / UMBRAL)); };
+  document.addEventListener('touchstart', (e) => {
+    const hayVentana = document.querySelector('dialog[open]') || !$('#pantalla-pin').hidden;
+    inicio = window.scrollY <= 0 && !hayVentana && e.touches.length === 1 ? e.touches[0].clientY : null;
+    tirado = 0;
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (inicio == null) return;
+    const dy = e.touches[0].clientY - inicio;
+    if (dy <= 0 || window.scrollY > 0) { tirado = 0; mover(0); return; }
+    tirado = Math.min(dy * 0.5, 110);
+    caja.classList.add('tirando');
+    caja.classList.toggle('listo', tirado >= UMBRAL);
+    texto.textContent = tirado >= UMBRAL ? 'Soltá para actualizar' : 'Tirá para actualizar';
+    mover(tirado);
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (inicio == null) return;
+    inicio = null;
+    caja.classList.remove('tirando');
+    if (tirado >= UMBRAL) {
+      texto.textContent = 'Actualizando…';
+      caja.classList.add('cargando');
+      mover(UMBRAL);
+      setTimeout(() => location.reload(), 350);
+    } else mover(0);
+  });
+})();
