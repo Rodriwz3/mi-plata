@@ -121,14 +121,20 @@ function animarNumero(nodo, valor, formato) {
 }
 
 // ---------- Datos ----------
+// Nunca se tira lo guardado: si algo no se entiende, se guarda aparte una copia de rescate
+// y se arranca con todo lo que sí está bien.
 function cargar() {
-  try {
-    const crudo = localStorage.getItem(CLAVE);
-    if (!crudo) return estadoInicial();
-    return validarCopia(JSON.parse(crudo)) ?? estadoInicial();
-  } catch {
-    return estadoInicial();
-  }
+  let crudo = null;
+  try { crudo = localStorage.getItem(CLAVE); } catch { return estadoInicial(); }
+  if (!crudo) return estadoInicial();
+  let obj = null;
+  try { obj = JSON.parse(crudo); } catch { /* roto */ }
+  const ok = obj && validarCopia(obj);
+  if (ok) return ok;
+  try { localStorage.setItem(`${CLAVE}-rescate`, crudo); } catch { /* sin espacio */ }
+  const reparado = obj && validarCopia(obj, { reparar: true });
+  if (reparado) { reparado.configurado = true; setTimeout(() => avisar('Arreglé un dato roto. Tu plata sigue acá.'), 1500); return reparado; }
+  return estadoInicial();
 }
 let estado = cargar();
 function guardar() {

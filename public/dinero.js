@@ -184,12 +184,13 @@ export function variacion(estado, cot) {
 }
 
 // Revisa una copia de seguridad antes de usarla. Si algo no cierra, devuelve null.
-export function validarCopia(obj) {
-  if (!obj || typeof obj !== 'object' || obj.version !== 1) return null;
+// Con { reparar: true } no rechaza todo por un dato roto: saltea solo lo que está mal.
+export function validarCopia(obj, { reparar = false } = {}) {
+  if (!obj || typeof obj !== 'object' || (obj.version !== 1 && !reparar)) return null;
   if (!Array.isArray(obj.cuentas) || !Array.isArray(obj.movimientos)) return null;
   const cuentas = [];
   for (const c of obj.cuentas) {
-    if (!c || typeof c.id !== 'string' || typeof c.nombre !== 'string') return null;
+    if (!c || typeof c.id !== 'string' || typeof c.nombre !== 'string') { if (reparar) continue; return null; }
     const tipo = c.id === 'caja' ? 'caja' : c.tipo === 'fisico' ? 'fisico' : 'virtual';
     const icono = tipo === 'caja' ? 'caja'
       : ICONOS_CUENTA.includes(c.icono) ? c.icono : EMOJI_A_ICONO[c.icono] ?? (tipo === 'fisico' ? 'monedas' : 'banco');
@@ -200,21 +201,20 @@ export function validarCopia(obj) {
   const ids = new Set(cuentas.map((c) => c.id));
   const movimientos = [];
   for (const m of obj.movimientos) {
-    if (!m || !TIPOS.includes(m.tipo) || !MONEDAS.includes(m.moneda)) return null;
-    if (typeof m.monto !== 'number' || !Number.isFinite(m.monto) || (m.monto < 0 && m.tipo !== 'ajuste')) return null;
-    if (!ids.has(m.cuenta) || !/^\d{4}-\d{2}-\d{2}$/.test(m.fecha)) return null;
-    if (m.tipo === 'movimiento') {
-      if (!ids.has(m.destino) || !MONEDAS.includes(m.monedaDestino)) return null;
-      if (typeof m.montoDestino !== 'number' || !Number.isFinite(m.montoDestino)) return null;
-    }
+    const roto = !m || !TIPOS.includes(m.tipo) || !MONEDAS.includes(m.moneda)
+      || typeof m.monto !== 'number' || !Number.isFinite(m.monto) || (m.monto < 0 && m.tipo !== 'ajuste')
+      || !ids.has(m.cuenta) || !/^\d{4}-\d{2}-\d{2}$/.test(m.fecha)
+      || (m.tipo === 'movimiento' && (!ids.has(m.destino) || !MONEDAS.includes(m.monedaDestino)
+        || typeof m.montoDestino !== 'number' || !Number.isFinite(m.montoDestino)));
+    if (roto) { if (reparar) continue; return null; }
     movimientos.push({ ...m, nota: String(m.nota ?? '').slice(0, 120), id: String(m.id ?? nuevoId()) });
   }
   const meta = obj.meta && typeof obj.meta.monto === 'number' && obj.meta.monto > 0 && MONEDAS.includes(obj.meta.moneda)
     ? { monto: obj.meta.monto, moneda: obj.meta.moneda } : null;
   const pagos = [];
   for (const p of Array.isArray(obj.pagos) ? obj.pagos : []) {
-    if (!p || typeof p.nombre !== 'string' || typeof p.monto !== 'number' || !Number.isFinite(p.monto) || p.monto <= 0) return null;
-    if (!MONEDAS.includes(p.moneda)) return null;
+    const roto = !p || typeof p.nombre !== 'string' || typeof p.monto !== 'number' || !Number.isFinite(p.monto) || p.monto <= 0 || !MONEDAS.includes(p.moneda);
+    if (roto) { if (reparar) continue; return null; }
     pagos.push(nuevoPago({ ...p, id: String(p.id ?? '') || undefined }));
   }
   return {

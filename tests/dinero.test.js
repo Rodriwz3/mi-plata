@@ -276,3 +276,15 @@ test('deshacer un pago viejo (sin datos guardados) vuelve el mensual un mes para
   const otro = con([{ tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 500, nota: 'Café' }]);
   assert.equal(puedeDeshacerPago(otro, otro.movimientos[0]), false);
 });
+
+test('con reparar, un dato roto no hace perder todo lo demás', () => {
+  const e = con([{ tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 500, nota: 'Café' }]);
+  const roto = structuredClone(e);
+  roto.movimientos.push({ tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 'mil', fecha: '2026-12-20' });
+  roto.pagos.push({ nombre: 'Malo', monto: 0, moneda: 'ARS' });
+  assert.equal(validarCopia(roto), null);
+  const r = validarCopia(roto, { reparar: true });
+  assert.equal(r.movimientos.length, 1);
+  assert.equal(r.movimientos[0].nota, 'Café');
+  assert.equal(r.pagos.length, 0);
+});
