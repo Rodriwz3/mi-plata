@@ -823,3 +823,11 @@ body.calmo .lluvia, body.calmo .rayos, body.calmo .estrellita { display: none; }
   padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.35;
   background: var(--rojo); color: #fff; box-shadow: 0 8px 24px rgb(0 0 0 / .2); }
 .banda-safari[hidden] { display: none; }
+
+/* Elegir con botones grandes (por ejemplo, con qué cuenta pagaste) */
+.opciones-botones { display: grid; gap: 8px; margin: 4px 0 12px; }
+.opcion-boton { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px;
+  border: 1.5px solid var(--linea); background: var(--papel-claro); color: var(--tinta); font: inherit; font-weight: 600; text-align: left; }
+.opcion-boton small { font-weight: 500; color: var(--tinta-suave); }
+.opcion-boton.activo { border-color: var(--tinta); background: var(--tinta); color: var(--papel); }
+.opcion-boton.activo small { color: inherit; opacity: .8; }

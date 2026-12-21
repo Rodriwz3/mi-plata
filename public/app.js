@@ -570,7 +570,7 @@ $('#dolar-elegido').addEventListener('change', (e) => elegirDolar(e.target.value
 })();
 
 // ---------- Modal genérico ----------
-function preguntar({ titulo, texto = '', si = 'Sí', no = 'Cancelar', peligro = false, campo = null, opciones = null, elegida = null }) {
+function preguntar({ titulo, texto = '', si = 'Sí', no = 'Cancelar', peligro = false, campo = null, opciones = null, elegida = null, botones = false }) {
   const modal = $('#modal');
   $('#modal-titulo').textContent = titulo;
   $('#modal-texto').textContent = texto;
@@ -586,6 +586,16 @@ function preguntar({ titulo, texto = '', si = 'Sí', no = 'Cancelar', peligro = 
   select.hidden = !opciones;
   if (opciones) select.replaceChildren(...opciones.map(([v, t]) => el('option', { value: v }, t)));
   if (opciones && elegida) select.value = elegida;
+  // Botones grandes en vez de la lista: se ve clarito qué está elegido.
+  const caja = $('#modal-botones');
+  caja.hidden = !(opciones && botones);
+  if (opciones && botones) {
+    select.hidden = true;
+    const pintar = () => caja.querySelectorAll('button').forEach((b) => b.classList.toggle('activo', b.dataset.v === select.value));
+    caja.replaceChildren(...opciones.map(([v, t, d]) => el('button', { type: 'button', class: 'opcion-boton', 'data-v': v,
+      onclick: () => { select.value = v; pintar(); sonar.toque(); } }, el('span', {}, t), d ? el('small', {}, d) : null)));
+    pintar();
+  }
   return new Promise((resolver) => {
     modal.returnValue = '';
     modal.showModal();
@@ -1084,8 +1094,16 @@ $('#form-pago').addEventListener('submit', (e) => {
 $('#pago-borrar').addEventListener('click', async () => {
   const p = pagoEditando;
   $('#dialog-pago').close();
-  const r = await preguntar({ titulo: `¿Borrar ${p.nombre}?`, texto: 'Esa plata deja de estar apartada.', si: 'Borrar', peligro: true });
+  const ultimo = estado.movimientos.filter((m) => m.pagoAntes?.id === p.id).at(-1);
+  const r = await preguntar({
+    titulo: `¿Borrar ${p.nombre}?`,
+    texto: ultimo ? `Ya pagaste ${fmt(ultimo.monto, ultimo.moneda)} desde ${nombreCuenta(ultimo.cuenta)}. ¿Esa plata vuelve a la cuenta?` : 'Esa plata deja de estar apartada.',
+    si: 'Borrar', peligro: true,
+    opciones: ultimo ? [['devolver', 'Sí, que vuelva la plata'], ['dejar', 'No, lo pagué de verdad']] : null,
+    elegida: 'devolver', botones: true,
+  });
   if (!r) return;
+  if (ultimo && r.opcion === 'devolver') estado.movimientos = estado.movimientos.filter((m) => m.id !== ultimo.id);
   estado.pagos = estado.pagos.filter((x) => x.id !== p.id);
   guardar();
   render();
@@ -1098,11 +1116,12 @@ async function pagarPago(p) {
   const s = saldos(estado);
   const r = await preguntar({
     titulo: `Pagar ${p.nombre}`,
-    texto: `¿De dónde sale la plata? Si pagaste otro monto, cambialo.${p.cuotas === 1 ? '\nEs la última cuota: después desaparece de la lista.' : p.mensual ? '\nLa plata del mes que viene se vuelve a apartar 15 días antes.' : ''}`,
+    texto: `¿Con qué pagaste? Tocá la cuenta. Si pagaste otro monto, cambialo.${p.cuotas === 1 ? '\nEs la última cuota: después desaparece de la lista.' : p.mensual ? '\nLa plata del mes que viene se vuelve a apartar 15 días antes.' : ''}`,
     si: 'Pagado',
-    opciones: cuentas.map((c) => [c.id, `${c.nombre} (${fmt(s[c.id][p.moneda], p.moneda)})`]),
+    opciones: cuentas.map((c) => [c.id, c.nombre, fmt(s[c.id][p.moneda], p.moneda)]),
+    botones: true,
     campo: { valor: nf.format(p.monto), modo: 'decimal' },
-    elegida: cuentaPreferida(),
+    elegida: [...cuentas].sort((a, b) => s[b.id][p.moneda] - s[a.id][p.moneda])[0]?.id,
   });
   if (!r) return;
   const monto = leerMonto(r.valor);
