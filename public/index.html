@@ -142,6 +142,12 @@
     <!-- HISTORIAL -->
     <section class="vista" id="vista-historial" data-vista="historial" hidden>
       <h1 class="titulo">Movimientos</h1>
+      <section class="panel grafico-plata" id="grafico-plata" hidden>
+        <h2>Tu plata mes a mes</h2>
+        <p class="graf-detalle" id="graf-detalle" aria-live="polite"></p>
+        <svg class="graf" id="graf" viewBox="0 0 320 150" role="img" aria-label="Gráfico de tu plata total al cierre de cada mes"></svg>
+        <p class="ayuda graf-nota" id="graf-nota" hidden></p>
+      </section>
       <section class="panel resumen-mes" id="resumen-mes" hidden>
         <div class="resumen-cabeza">
           <button type="button" class="mini flecha" id="mes-antes" aria-label="Mes anterior">‹</button>

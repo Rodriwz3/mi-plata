@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   estadoInicial, leerMonto, saldos, totales, variacion, validarCopia, nuevoMovimiento,
   nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar, COLORES,
-  resumenMes, editarMovimiento, deshacerPago, puedeDeshacerPago,
+  resumenMes, editarMovimiento, deshacerPago, puedeDeshacerPago, plataPorMes,
 } from '../public/dinero.js';
 
 const COT = { USD: { hoy: 1624, ayer: 1610 }, EUR: { hoy: 1900, ayer: 1900 } };
@@ -287,4 +287,20 @@ test('con reparar, un dato roto no hace perder todo lo demás', () => {
   assert.equal(r.movimientos.length, 1);
   assert.equal(r.movimientos[0].nota, 'Café');
   assert.equal(r.pagos.length, 0);
+});
+
+test('plata mes a mes: total al cierre de cada mes, en pesos, hasta el mes actual', () => {
+  const e = con([
+    { tipo: 'ajuste', cuenta: 'brubank', moneda: 'ARS', monto: 100000, fecha: '2026-10-05' },
+    { tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 20000, fecha: '2026-10-20' },
+    { tipo: 'ajuste', cuenta: 'caja', moneda: 'USD', monto: 10, fecha: '2026-12-01' },
+  ]);
+  const r = plataPorMes(e, COT, new Date(2026, 11, 20));
+  assert.deepEqual(r, [
+    { mes: '2026-10', total: 80000 },
+    { mes: '2026-11', total: 80000 },
+    { mes: '2026-12', total: 80000 + 10 * 1624 },
+  ]);
+  assert.deepEqual(plataPorMes(estadoInicial(), COT, new Date(2026, 11, 20)), []);
+  assert.equal(plataPorMes(e, COT, new Date(2028, 0, 1)).length, 12); // como mucho el último año
 });

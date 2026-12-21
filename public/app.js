@@ -3,7 +3,7 @@
 
 import {
   estadoInicial, nuevoMovimiento, leerMonto, saldos, totales, variacion, validarCopia,
-  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar, resumenMes, editarMovimiento, montoEditable, deshacerPago, puedeDeshacerPago,
+  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar, resumenMes, editarMovimiento, montoEditable, deshacerPago, puedeDeshacerPago, plataPorMes,
   MONEDAS, EXTRANJERAS, SIMBOLO,
 } from './dinero.js';
 import { obtenerCotizaciones } from './cotizacion.js';
@@ -395,7 +395,73 @@ function renderResumenMes() {
 $('#mes-antes').addEventListener('click', () => { mesVista = moverMes(mesVista, -1); renderResumenMes(); });
 $('#mes-despues').addEventListener('click', () => { mesVista = moverMes(mesVista, 1); renderResumenMes(); });
 
+// ---------- Gráfico: tu plata mes a mes ----------
+// Un punto por mes (el total al cierre, en pesos). Se suma un punto nuevo solo cada mes.
+const nombreMes = (mes, opciones = { month: 'long' }) => new Date(`${mes}-15T12:00:00`).toLocaleDateString('es-AR', opciones);
+function renderGraficoPlata() {
+  const caja = $('#grafico-plata');
+  const datos = plataPorMes(estado, cotSimple()).filter((d) => d.total != null);
+  caja.hidden = !datos.length;
+  if (!datos.length) return;
+  const g = $('#graf');
+  const W = 320, H = 150, IZQ = 14, DER = 14, ARRIBA = 18, ABAJO = 26;
+  const valores = datos.map((d) => d.total);
+  let min = Math.min(...valores), max = Math.max(...valores);
+  if (min === max) { min -= Math.abs(min) * 0.2 || 1; max += Math.abs(max) * 0.2 || 1; }
+  const pad = (max - min) * 0.12;
+  min -= pad; max += pad;
+  const x = (i) => (datos.length === 1 ? W / 2 : IZQ + (i * (W - IZQ - DER)) / (datos.length - 1));
+  const y = (v) => ARRIBA + ((max - v) / (max - min)) * (H - ARRIBA - ABAJO);
+  const base = H - ABAJO;
+  const puntos = datos.map((d, i) => [x(i), y(d.total)]);
+  const linea = puntos.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join(' ');
+  const hijos = [];
+  const defs = svg('defs');
+  const grad = svg('linearGradient', { id: 'graf-relleno', x1: 0, y1: 0, x2: 0, y2: 1 });
+  grad.append(svg('stop', { offset: '0', class: 'graf-stop-a' }), svg('stop', { offset: '1', class: 'graf-stop-b' }));
+  defs.append(grad);
+  hijos.push(defs, svg('line', { x1: 0, x2: W, y1: base, y2: base, class: 'graf-base' }));
+  if (datos.length > 1) {
+    hijos.push(svg('path', { d: `${linea} L${puntos.at(-1)[0].toFixed(1)},${base} L${puntos[0][0].toFixed(1)},${base} Z`, class: 'graf-area' }));
+    hijos.push(svg('path', { d: linea, class: 'graf-linea' }));
+  }
+  const marcas = puntos.map(([px, py], i) => svg('circle', { cx: px, cy: py, r: i === datos.length - 1 ? 5 : 4, class: 'graf-punto' }));
+  hijos.push(...marcas);
+  const etiquetas = datos.map((d, i) => {
+    const t = svg('text', { x: x(i), y: H - 8, class: 'graf-mes', 'text-anchor': datos.length === 1 ? 'middle' : i === 0 ? 'start' : i === datos.length - 1 ? 'end' : 'middle' });
+    t.textContent = nombreMes(d.mes, { month: 'short' }).replace('.', '');
+    return t;
+  });
+  // Con muchos meses, mostrar solo algunos nombres para que no se pisen.
+  const paso = Math.ceil(datos.length / 6);
+  hijos.push(...etiquetas.filter((_, i) => i % paso === 0 || i === datos.length - 1));
+  const elegir = (i) => {
+    marcas.forEach((m, j) => m.classList.toggle('activo', j === i));
+    const d = datos[i];
+    const antes = datos[i - 1];
+    const dif = antes ? d.total - antes.total : null;
+    const cuando = i === datos.length - 1 ? `Hoy (${nombreMes(d.mes)})` : `Fin de ${nombreMes(d.mes)}`;
+    $('#graf-detalle').replaceChildren(...[
+      el('span', {}, cuando), el('strong', {}, fmt(d.total)),
+      dif != null ? el('small', { class: dif >= 0 ? 'sube' : 'baja' }, `${dif >= 0 ? '+' : '−'}${fmt(Math.abs(dif))} vs ${nombreMes(antes.mes)}`) : null,
+    ].filter(Boolean));
+  };
+  // Zonas de toque anchas (más grandes que el punto).
+  puntos.forEach(([px], i) => {
+    const ancho = datos.length === 1 ? W : (W - IZQ - DER) / (datos.length - 1);
+    const zona = svg('rect', { x: px - ancho / 2, y: 0, width: ancho, height: H, class: 'graf-zona' });
+    zona.addEventListener('click', () => { elegir(i); sonar.toque(); });
+    hijos.push(zona);
+  });
+  g.replaceChildren(...hijos);
+  elegir(datos.length - 1);
+  const nota = $('#graf-nota');
+  nota.hidden = datos.length > 1;
+  nota.textContent = `El gráfico se arma solo, mes a mes: cuando termine ${nombreMes(datos[0].mes)} aparece el segundo punto y la línea.`;
+}
+
 function renderHistorial() {
+  renderGraficoPlata();
   renderResumenMes();
   const cont = $('#historial');
   const movs = [...estado.movimientos].reverse()
@@ -1292,7 +1358,7 @@ async function teclaPin(t) {
   if (pinTexto.length < 4) return;
   const pin = pinTexto;
   if (pinModo === 'abrir') {
-    if (await hashPin(pin) === estado.pin) { sonar.candado(); $('#pantalla-pin').hidden = true; pinModo = null; moni.presentarse(); }
+    if (await hashPin(pin) === estado.pin) { marcarDesbloqueo(); sonar.candado(); $('#pantalla-pin').hidden = true; pinModo = null; moni.presentarse(); }
     else { sacudir($('#pin-puntos')); pinTexto = ''; setTimeout(pintarPuntos, 300); }
   } else if (pinModo === 'nuevo') {
     pinPrimero = pin;
@@ -1329,9 +1395,16 @@ $('#pin-sacar').addEventListener('click', async () => {
 });
 
 // Si la app estuvo en segundo plano más de un minuto, pide el PIN de nuevo.
+// Recargar (tirar para actualizar) no lo pide si la desbloqueaste hace menos de 2 minutos.
+const CLAVE_DESBLOQUEO = 'mi-plata-desbloqueo';
+function marcarDesbloqueo() { try { sessionStorage.setItem(CLAVE_DESBLOQUEO, String(Date.now())); } catch { /* nada */ } }
+function desbloqueadaHacePoco() {
+  try { return Date.now() - Number(sessionStorage.getItem(CLAVE_DESBLOQUEO) ?? 0) < 2 * 60_000; } catch { return false; }
+}
+addEventListener('pagehide', () => { if (estado.pin && $('#pantalla-pin').hidden) marcarDesbloqueo(); });
 let ocultaDesde = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) ocultaDesde = Date.now();
+  if (document.hidden) { ocultaDesde = Date.now(); if ($('#pantalla-pin').hidden) marcarDesbloqueo(); }
   else {
     if (estado.pin && ocultaDesde && Date.now() - ocultaDesde > 60_000) mostrarPin('abrir');
     if (!cot?.actualizado || Date.now() - cot.actualizado > 30 * 60_000) actualizarCotizacion();
@@ -1500,7 +1573,7 @@ render();
 $$('#vista-inicio > *').forEach((n, i) => n.style.setProperty('--i', i));
 $$('#lista-cuentas > li').forEach((n, i) => n.style.setProperty('--i', i + 2));
 irA(location.hash.slice(1), { animar: false });
-if (estado.pin) mostrarPin('abrir');
+if (estado.pin && !desbloqueadaHacePoco()) mostrarPin('abrir');
 if (!estado.configurado && !estado.movimientos.length) mostrarInicio();
 else if (!estado.pin) setTimeout(() => moni.presentarse(), 500);
 actualizarCotizacion();

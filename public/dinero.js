@@ -416,3 +416,23 @@ export function deshacerPago(estado, movId) {
   estado.movimientos = estado.movimientos.filter((x) => x.id !== movId);
   return true;
 }
+
+// Cuánta plata había en total (todas las cuentas y la caja, en pesos con la cotización de hoy)
+// al cierre de cada mes, desde el primer movimiento hasta el mes actual. Como mucho los últimos 12.
+export function plataPorMes(estado, cot, hoy = new Date()) {
+  if (!estado.movimientos.length) return [];
+  const p = (n) => String(n).padStart(2, '0');
+  const primero = estado.movimientos.reduce((min, m) => (m.fecha < min ? m.fecha : min), '9999-12-31');
+  let [a, m] = primero.split('-').map(Number);
+  const fin = [hoy.getFullYear(), hoy.getMonth() + 1];
+  const salida = [];
+  while (a < fin[0] || (a === fin[0] && m <= fin[1])) {
+    const mes = `${a}-${p(m)}`;
+    const hasta = `${mes}-31`;
+    const t = totales({ ...estado, movimientos: estado.movimientos.filter((x) => x.fecha <= hasta) }, cot).todo.enPesos;
+    salida.push({ mes, total: t });
+    m += 1;
+    if (m > 12) { m = 1; a += 1; }
+  }
+  return salida.slice(-12);
+}

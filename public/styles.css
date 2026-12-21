@@ -831,3 +831,22 @@ body.calmo .lluvia, body.calmo .rayos, body.calmo .estrellita { display: none; }
 .opcion-boton small { font-weight: 500; color: var(--tinta-suave); }
 .opcion-boton.activo { border-color: var(--tinta); background: var(--tinta); color: var(--papel); }
 .opcion-boton.activo small { color: inherit; opacity: .8; }
+
+/* Gráfico: tu plata mes a mes */
+.grafico-plata { margin-bottom: 16px; }
+.grafico-plata h2 { margin: 0 0 4px; font-size: 17px; }
+.graf-detalle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 6px; min-height: 28px; }
+.graf-detalle span { font-size: 13px; color: var(--tinta-suave); flex-basis: 100%; }
+.graf-detalle strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.graf-detalle small { font-size: 13px; font-weight: 600; }
+.graf { width: 100%; height: auto; display: block; overflow: visible; }
+.graf-base { stroke: var(--linea); stroke-width: 1; }
+.graf-stop-a { stop-color: var(--laton); stop-opacity: .35; }
+.graf-stop-b { stop-color: var(--laton); stop-opacity: 0; }
+.graf-area { fill: url(#graf-relleno); }
+.graf-linea { fill: none; stroke: var(--laton); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.graf-punto { fill: var(--laton); stroke: var(--papel-claro); stroke-width: 2; transition: r .15s ease; }
+.graf-punto.activo { fill: var(--tinta); r: 6; }
+.graf-mes { font-size: 11px; fill: var(--tinta-suave); }
+.graf-zona { fill: transparent; cursor: pointer; }
+.graf-nota { margin: 6px 0 0; }
