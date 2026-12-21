@@ -34,10 +34,12 @@
 }
 
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+/* Sin "rebote" al tirar la pantalla: así no aparece el espacio de color arriba ni abajo. */
+html { -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
 body {
   margin: 0;
   background: var(--papel);
+  overscroll-behavior: none;
   color: var(--tinta);
   font: 16px/1.45 var(--texto);
   min-height: 100dvh;
