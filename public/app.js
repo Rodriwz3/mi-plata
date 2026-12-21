@@ -3,7 +3,7 @@
 
 import {
   estadoInicial, nuevoMovimiento, leerMonto, saldos, totales, variacion, validarCopia,
-  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar, resumenMes, editarMovimiento, montoEditable,
+  nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar, resumenMes, editarMovimiento, montoEditable, deshacerPago, puedeDeshacerPago,
   MONEDAS, EXTRANJERAS, SIMBOLO,
 } from './dinero.js';
 import { obtenerCotizaciones } from './cotizacion.js';
@@ -822,10 +822,28 @@ function abrirMovimiento(m) {
   $('#mov-aviso-monto').hidden = editable || m.tipo === 'ajuste';
   f.elements.monto.value = editable ? nf.format(m.monto) : '';
   f.elements.nota.value = m.nota ?? '';
+  $('#mov-deshacer-pago').hidden = !puedeDeshacerPago(estado, m);
   sonar.abrir();
   $('#dialog-mov').showModal();
 }
 $('#mov-cancelar').addEventListener('click', () => { sonar.cerrar(); $('#dialog-mov').close(); });
+$('#mov-deshacer-pago').addEventListener('click', async () => {
+  const m = movEditando;
+  $('#dialog-mov').close();
+  if (!m) return;
+  const r = await preguntar({
+    titulo: `¿Deshacer el pago de ${m.nota || 'este gasto'}?`,
+    texto: `Los ${fmt(m.monto, m.moneda)} vuelven a ${nombreCuenta(m.cuenta)} y el pago queda otra vez en "Por pagar", como antes.`,
+    si: 'Deshacer',
+  });
+  if (!r || !deshacerPago(estado, m.id)) return;
+  guardar();
+  resaltar.cuentas.set(m.cuenta, 'sube');
+  render();
+  limpiarResaltado();
+  sonar.ok();
+  avisar('Pago deshecho: la plata volvió');
+});
 $('#mov-borrar').addEventListener('click', () => { $('#dialog-mov').close(); if (movEditando) borrarMovimiento(movEditando); });
 $('#form-mov-editar').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1092,6 +1110,7 @@ async function pagarPago(p) {
   limpiarResaltado();
   sonar.pagado();
   lluviaMonedas(10);
+  avisar('Pagado. Si fue sin querer, tocalo en Historial y deshacelo.');
   moni.reaccionar(`¡Pagaste ${p.nombre}! Uno menos. Te quedan ${fmt(saldos(estado)[r.opcion][p.moneda], p.moneda)} en ${nombreCuenta(r.opcion)}.`, 'festejo');
 }
 

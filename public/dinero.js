@@ -296,6 +296,7 @@ export function pagar(estado, id, { cuenta, monto, fecha } = {}) {
   const p = estado.pagos.find((x) => x.id === id);
   if (!p) return null;
   const mov = nuevoMovimiento({ tipo: 'gasto', cuenta, moneda: p.moneda, monto: monto ?? p.monto, nota: p.nombre, fecha });
+  mov.pagoAntes = { ...p }; // para poder deshacerlo si fue sin querer
   estado.movimientos.push(mov);
   if (p.cuotas != null && p.cuotas <= 1) {
     estado.pagos = estado.pagos.filter((x) => x.id !== id); // era la última cuota
@@ -377,4 +378,41 @@ export function editarMovimiento(estado, id, { monto, nota } = {}) {
 
 export function montoEditable(m) {
   return m.tipo === 'gasto' || m.tipo === 'ingreso' || (m.tipo === 'movimiento' && m.monedaDestino === m.moneda);
+}
+
+// Mismo día del mes anterior (si no existe, el último día).
+function mesAnterior(iso) {
+  const [a, m, d] = iso.split('-').map(Number);
+  const ultimo = new Date(a, m - 1, 0).getDate();
+  const f = new Date(a, m - 2, Math.min(d, ultimo));
+  const p = (n) => String(n).padStart(2, '0');
+  return `${f.getFullYear()}-${p(f.getMonth() + 1)}-${p(f.getDate())}`;
+}
+
+// Pago viejo (de antes de poder deshacer): un mensual ya pagado con el mismo nombre que el gasto.
+function pagoViejoDe(estado, m) {
+  if (m.tipo !== 'gasto' || m.pagoAntes) return null;
+  const nombre = (m.nota ?? '').trim().toLocaleLowerCase('es');
+  return estado.pagos.find((p) => p.pagado && p.nombre.toLocaleLowerCase('es') === nombre && p.moneda === m.moneda) ?? null;
+}
+
+export function puedeDeshacerPago(estado, m) {
+  return Boolean(m && m.tipo === 'gasto' && (m.pagoAntes || pagoViejoDe(estado, m)));
+}
+
+// Deshace un "Pagar": borra el gasto (la plata vuelve a la cuenta) y el pago queda como antes.
+export function deshacerPago(estado, movId) {
+  const m = estado.movimientos.find((x) => x.id === movId);
+  if (!puedeDeshacerPago(estado, m)) return false;
+  if (m.pagoAntes) {
+    const antes = nuevoPago(m.pagoAntes);
+    estado.pagos = [...estado.pagos.filter((p) => p.id !== antes.id), antes];
+  } else {
+    const p = pagoViejoDe(estado, m);
+    if (p.fecha) p.fecha = mesAnterior(p.fecha);
+    if (p.cuotas != null) p.cuotas += 1;
+    p.pagado = false;
+  }
+  estado.movimientos = estado.movimientos.filter((x) => x.id !== movId);
+  return true;
 }

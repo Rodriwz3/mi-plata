@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   estadoInicial, leerMonto, saldos, totales, variacion, validarCopia, nuevoMovimiento,
   nuevoPago, apartado, libre, pagar, diasHasta, pendiente, ajustarA, aRevisar, COLORES,
-  resumenMes, editarMovimiento,
+  resumenMes, editarMovimiento, deshacerPago, puedeDeshacerPago,
 } from '../public/dinero.js';
 
 const COT = { USD: { hoy: 1624, ayer: 1610 }, EUR: { hoy: 1900, ayer: 1900 } };
@@ -247,4 +247,32 @@ test('editar un movimiento cambia monto y nota, sin tocar los movimientos con ca
   assert.equal(editarMovimiento(e, g.id, { monto: 0 }), false);
   assert.equal(g.monto, 5500);
   assert.equal(editarMovimiento(e, 'no-existe', { nota: 'x' }), false);
+});
+
+test('deshacer un pago devuelve la plata y deja el pago como estaba', () => {
+  const e = con([{ tipo: 'ajuste', cuenta: 'brubank', moneda: 'ARS', monto: 100000 }]);
+  e.pagos.push(nuevoPago({ nombre: 'Gimnasio', monto: 40000, moneda: 'ARS', fecha: '2026-12-28', mensual: true }));
+  e.pagos.push(nuevoPago({ nombre: 'Tarjeta', monto: 9000, moneda: 'ARS', fecha: '2026-12-22', cuotas: 1 }));
+  const antes = structuredClone(e.pagos);
+  const m1 = pagar(e, e.pagos[0].id, { cuenta: 'brubank' });
+  const m2 = pagar(e, e.pagos[1].id, { cuenta: 'brubank' });
+  assert.equal(saldos(e).brubank.ARS, 51000);
+  assert.equal(puedeDeshacerPago(e, m1), true);
+  assert.equal(deshacerPago(e, m2.id), true);
+  assert.equal(deshacerPago(e, m1.id), true);
+  assert.equal(saldos(e).brubank.ARS, 100000);
+  assert.deepEqual(e.pagos.map((p) => [p.nombre, p.fecha, p.pagado, p.cuotas]).sort(), antes.map((p) => [p.nombre, p.fecha, p.pagado, p.cuotas]).sort());
+  assert.equal(deshacerPago(e, m1.id), false);
+});
+
+test('deshacer un pago viejo (sin datos guardados) vuelve el mensual un mes para atrás', () => {
+  const e = con([{ tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 40000, nota: 'Gimnasio' }]);
+  e.pagos.push(nuevoPago({ nombre: 'Gimnasio', monto: 40000, moneda: 'ARS', fecha: '2027-01-28', mensual: true, cuotas: 5, pagado: true }));
+  const m = e.movimientos[0];
+  assert.equal(puedeDeshacerPago(e, m), true);
+  assert.equal(deshacerPago(e, m.id), true);
+  assert.equal(e.movimientos.length, 0);
+  assert.deepEqual([e.pagos[0].fecha, e.pagos[0].pagado, e.pagos[0].cuotas], ['2026-12-28', false, 6]);
+  const otro = con([{ tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 500, nota: 'Café' }]);
+  assert.equal(puedeDeshacerPago(otro, otro.movimientos[0]), false);
 });
