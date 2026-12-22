@@ -850,3 +850,38 @@ body.calmo .lluvia, body.calmo .rayos, body.calmo .estrellita { display: none; }
 .graf-mes { font-size: 11px; fill: var(--tinta-suave); }
 .graf-zona { fill: transparent; cursor: pointer; }
 .graf-nota { margin: 6px 0 0; }
+
+/* Contarle a Coin lo que hiciste */
+.contar { position: relative; margin: 4px 0 20px; }
+.contar-barra {
+  display: flex; align-items: flex-end; gap: 6px; padding: 5px 5px 5px 16px; border-radius: 24px;
+  background: var(--papel-claro); border: 1.5px solid var(--linea); transition: border-color .2s;
+}
+.contar-barra:focus-within { border-color: var(--laton); }
+.contar-barra textarea {
+  flex: 1; min-width: 0; height: 24px; max-height: 132px; margin: 8px 0; padding: 0; border: 0; outline: 0; resize: none;
+  background: transparent; color: var(--tinta); font: 16px/24px var(--texto); /* 16px: así el iPhone no hace zoom */
+}
+.contar-barra textarea::placeholder { color: var(--tinta-suave); opacity: 1; }
+.contar-enviar { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--tinta); color: var(--papel); display: grid; place-items: center; }
+.contar-enviar:active { transform: scale(.92); }
+.contar-enviar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.contar-ejemplos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.contar-ejemplos .chip { white-space: normal; text-align: left; font-size: 14px; }
+.contar-lista { list-style: none; margin: 10px 0 0; padding: 0 16px; border-radius: 20px; background: var(--papel-claro); border: 1px solid var(--linea); }
+.contar-tarjeta { padding: 14px 0; }
+.contar-tarjeta + .contar-tarjeta { border-top: 1px solid var(--linea); }
+.contar-linea { display: flex; align-items: baseline; gap: 8px; }
+.contar-linea span { color: var(--tinta-suave); font-size: 15px; }
+.contar-linea strong { flex: 1; font-size: 21px; font-variant-numeric: tabular-nums; }
+.contar-sacar { align-self: center; width: 40px; height: 40px; margin: -10px -12px -10px 0; border: 0; background: none; color: var(--tinta-suave); font-size: 24px; line-height: 1; }
+.contar-detalle { margin: 2px 0 0; font-size: 15px; }
+.contar-duda p { margin: 0; color: var(--tinta-suave); }
+.contar-caja .contar-linea span { color: var(--rojo); }
+.contar-cuentas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.contar-cuenta { flex: 1 1 100%; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--tinta-suave); }
+.contar-cuenta .contar-rotulo { width: 28px; }
+.contar-cuenta select { flex: 1; min-width: 0; padding: 9px 10px; border-radius: 12px; border: 1px solid var(--linea); background: var(--papel); color: var(--tinta); font: 600 16px var(--texto); }
+.contar-botones { scroll-margin-bottom: 120px; display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 10px; }
+.contar-elegir { flex: 1 1 100%; }
+.contar-elegir p { margin: 0 0 8px; font-size: 15px; font-weight: 600; }

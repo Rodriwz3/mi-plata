@@ -1628,3 +1628,275 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     } else mover(0);
   });
 })();
+
+// ---------- Contarle a Coin ----------
+// Escribís (o dictás con el micrófono del teclado) lo que hiciste y Coin lo anota.
+// La frase se entiende adentro del celular (entender.js): no se manda a ningún lado.
+(() => {
+  const form = $('#contar-form');
+  const campo = $('#contar-texto');
+  const zona = $('#contar-respuesta');
+  const EJEMPLOS = ['Gasté 5 lucas en el súper', 'Cobré 50 mil en efectivo', 'Ahorré 20 lucas', 'Cambié 10 mil de efectivo por transferencia'];
+  let sinMonto = ''; // "gasté en el súper": falta el monto
+  let ultimoLote = null; // lo último que anotó Coin, para deshacerlo
+
+  // Se carga aparte: si un celu viejo no la soporta, el resto de la app sigue andando.
+  let modulo = null;
+  const cargarEntender = () => (modulo ??= import('./entender.js').catch(() => { modulo = null; return null; }));
+  campo.addEventListener('focus', cargarEntender, { once: true });
+
+  const limpiar = () => zona.replaceChildren();
+  const crecer = () => { campo.style.height = 'auto'; campo.style.height = `${Math.min(campo.scrollHeight, 132)}px`; };
+  const botonChip = (texto, alTocar) => el('button', { type: 'button', class: 'chip', onclick: alTocar }, texto);
+
+  function contexto() {
+    return { cuentas: estado.cuentas, pagos: estado.pagos.filter((p) => pendiente(p)), saldos: saldos(estado), cot: cotSimple(), preferida: cuentaPreferida(), hoy: new Date() };
+  }
+
+  function mostrarEjemplos() {
+    zona.replaceChildren(el('div', { class: 'contar-ejemplos' }, EJEMPLOS.map((t) => botonChip(t, () => { campo.value = t; crecer(); campo.focus(); }))));
+  }
+
+  function responder(consulta, cuentaId) {
+    const t = totales(estado, cotSimple());
+    const lista = (bolsa) => MONEDAS.filter((m) => bolsa[m]).map((m) => fmt(bolsa[m], m)).join(' + ') || fmt(0);
+    if (consulta === 'saldo') {
+      return cuentaId ? `En ${nombreCuenta(cuentaId)} tenés ${lista(saldos(estado)[cuentaId] ?? {})}.` : `Para usar tenés ${lista(t.disponible)}, y en la caja fuerte ${lista(t.caja)}.`;
+    }
+    if (consulta === 'caja') return `En la caja fuerte tenés ${lista(t.caja)}.`;
+    if (consulta === 'gastoHoy') {
+      const bolsa = {};
+      for (const m of estado.movimientos) if (m.tipo === 'gasto' && m.fecha === hoyISO()) bolsa[m.moneda] = (bolsa[m.moneda] ?? 0) + m.monto;
+      return `Hoy gastaste ${lista(bolsa)}.`;
+    }
+    const r = resumenMes(estado, hoyISO().slice(0, 7));
+    const top = r.categorias[0];
+    return `Este mes gastaste ${lista(r.gastado)}.${top ? ` Lo más fuerte: ${top.nombre}, ${fmt(top.total)}.` : ''}`;
+  }
+
+  // ----- Tarjetas para confirmar -----
+  const TITULO = { gasto: 'Gastaste', ingreso: 'Te entraron', movimiento: 'Moviste', pago: 'Pagaste', porPagar: 'Tenés que pagar', saldo: 'Tenés' };
+  function titulo(a) {
+    if (a.tipo !== 'movimiento') return TITULO[a.tipo];
+    if (a.moneda !== a.monedaDestino && a.monedaDestino) return a.moneda === 'ARS' ? 'Compraste' : 'Vendiste';
+    if (a.destino === 'caja') return 'Guardaste';
+    if (a.cuenta === 'caja') return 'Sacaste de la caja';
+    return 'Moviste';
+  }
+  function selector(a, clave, rotulo) {
+    const s = el('select', { 'aria-label': rotulo, onchange: (e) => { a[clave] = e.target.value; pintar(); } },
+      estado.cuentas.map((c) => el('option', { value: c.id }, c.nombre)));
+    s.value = a[clave];
+    return el('label', { class: 'contar-cuenta' }, el('span', { class: 'contar-rotulo' }, rotulo), s);
+  }
+  // No dijo con qué: lo elige con un toque. Vale para todas las que quedaron sin cuenta.
+  function elegirCuenta(a) {
+    const primera = propuestas.find((x) => x.supuesta) === a;
+    if (!primera) return el('p', { class: 'contar-detalle' }, 'Con la misma cuenta que elijas arriba');
+    return el('div', { class: 'contar-elegir' },
+      el('p', {}, a.tipo === 'ingreso' ? '¿Dónde te entraron?' : a.tipo === 'movimiento' ? '¿De dónde salieron?' : '¿Con qué pagaste?'),
+      el('div', { class: 'opciones-botones' }, estado.cuentas.filter((c) => c.tipo !== 'caja').map((c) => el('button', {
+        type: 'button', class: 'opcion-boton', onclick: () => {
+          for (const x of propuestas) if (x.supuesta) { x.cuenta = c.id; x.supuesta = false; }
+          sonar.tecla();
+          pintar();
+        },
+      }, c.nombre))));
+  }
+  let propuestas = [];
+  function tarjeta(a) {
+    if (a.tipo === 'duda') return el('li', { class: 'contar-tarjeta contar-duda' }, el('p', {}, `Esto no lo entendí: “${a.texto}”. Contámelo aparte.`));
+    const cambio = a.tipo === 'movimiento' && a.monedaDestino && a.monedaDestino !== a.moneda;
+    const grande = cambio && a.moneda === 'ARS' ? fmt(a.montoDestino, a.monedaDestino) : fmt(a.monto, a.moneda);
+    const detalle = [];
+    if (cambio) {
+      const pesos = a.moneda === 'ARS' ? a.monto : a.montoDestino;
+      const divisa = a.moneda === 'ARS' ? a.montoDestino : a.monto;
+      detalle.push(`${a.moneda === 'ARS' ? 'Pagaste' : 'Te dieron'} ${fmt(pesos)}, a ${fmt(pesos / divisa)} cada uno${a.estimado ? '. Es el precio de hoy. Si fue otro, escribime “a 1600”, por ejemplo' : ''}`);
+    } else if (a.nota) detalle.push(a.nota);
+    if (a.fecha && a.tipo === 'porPagar') detalle.push(`para el ${fechaLarga(a.fecha, { day: 'numeric', month: 'long' })}`);
+    else if (a.fecha && a.fecha !== hoyISO()) detalle.push(fechaLarga(a.fecha));
+    if (a.mensual) detalle.push('todos los meses');
+    const cuentas = a.tipo === 'porPagar' ? []
+      : a.supuesta ? [elegirCuenta(a)]
+      : a.tipo === 'movimiento' ? [selector(a, 'cuenta', 'De'), selector(a, 'destino', 'A')]
+        : [selector(a, 'cuenta', a.tipo === 'ingreso' || a.tipo === 'saldo' ? 'En' : 'Con')];
+    return el('li', { class: `contar-tarjeta ${a.cuenta === 'caja' && a.tipo !== 'ingreso' && a.tipo !== 'saldo' ? 'contar-caja' : ''}` },
+      el('div', { class: 'contar-linea' },
+        el('span', {}, titulo(a)),
+        el('strong', {}, grande),
+        el('button', { type: 'button', class: 'contar-sacar', 'aria-label': 'Sacar esto de la lista', onclick: () => { propuestas = propuestas.filter((x) => x !== a); if (validas().length) pintar(); else limpiar(); } }, '×')),
+      detalle.length ? el('p', { class: 'contar-detalle' }, detalle.join(', ')) : null,
+      a.dudosa ? el('p', { class: 'contar-detalle' }, 'No estoy seguro de esta: fijate las cuentas.') : null,
+      cuentas.length ? el('div', { class: 'contar-cuentas' }, cuentas) : null);
+  }
+  const validas = () => propuestas.filter((a) => a.tipo !== 'duda');
+  function pintar() {
+    const n = validas().length;
+    zona.replaceChildren(
+      el('ul', { class: 'contar-lista' }, propuestas.map(tarjeta)),
+      el('div', { class: 'contar-botones' },
+        el('button', { type: 'button', class: 'boton boton-suave', onclick: () => { limpiar(); propuestas = []; moni.reaccionar('Listo, no anoté nada.', 'feliz'); } }, 'Cancelar'),
+        el('button', { type: 'button', class: 'boton boton-principal', onclick: anotar }, n > 1 ? `Anotar las ${n}` : 'Anotar')));
+  }
+  function proponer(acciones) {
+    const unica = estado.cuentas.filter((c) => c.tipo !== 'caja').length === 1;
+    propuestas = acciones.map((a) => ({ ...a, supuesta: Boolean(a.supuesta) && !unica }));
+    const n = validas().length;
+    pintar();
+    $('.contar-botones').scrollIntoView({ block: 'nearest', behavior: reducido() ? 'auto' : 'smooth' });
+    if (propuestas.some((a) => a.supuesta)) { moni.reaccionar(n > 1 ? `Entendí ${n} cosas. Decime la cuenta y las anoto.` : 'Entendido. Decime la cuenta y lo anoto.', 'atento'); return; }
+    moni.reaccionar(n > 1 ? `Entendí ${n} cosas. ¿Las anoto?` : '¿Lo anoto así?', 'atento');
+  }
+
+  // ----- Anotar de verdad -----
+  let anotando = false;
+  async function anotar() {
+    if (anotando) return;
+    const lista = validas();
+    if (!lista.length) return;
+    if (lista.some((a) => a.supuesta)) { avisar('Elegí la cuenta'); sacudir($('.contar-elegir')); return; }
+    const mal = lista.find((a) => a.tipo === 'movimiento' && a.cuenta === a.destino);
+    if (mal) { avisar('Elegí dos cuentas distintas'); return; }
+    anotando = true;
+    try {
+      // La caja fuerte sigue pidiendo un motivo, como siempre.
+      for (const a of lista) {
+        if (a.cuenta !== 'caja' || !['gasto', 'movimiento', 'pago'].includes(a.tipo)) continue;
+        const venta = a.tipo === 'movimiento' && a.monedaDestino && a.monedaDestino !== a.moneda;
+        const r = await preguntar({
+          titulo: '¿Sacar plata de la caja fuerte?',
+          texto: `Van a salir ${fmt(a.monto, a.moneda)}. Contame para qué, así queda anotado.`,
+          si: 'Sacar igual', peligro: true, campo: { placeholder: 'Ej: emergencia médica', valor: venta ? '' : a.nota },
+        });
+        if (!r) { moni.reaccionar('La caja fuerte quedó intacta. No anoté nada.', 'bien'); return; }
+        if (!r.valor) { avisar('Escribí el motivo para poder sacarla'); return; }
+        a.nota = r.valor;
+        a.retiroCaja = true;
+      }
+      const lote = [];
+      const vale = (mon) => cotSimple()?.[mon]?.hoy;
+      for (const a of lista) {
+        if (a.tipo === 'pago') {
+          const m = pagar(estado, a.pago, { cuenta: a.cuenta, monto: a.monto, fecha: a.fecha });
+          if (m) { if (a.retiroCaja) m.retiroCaja = true; lote.push({ pago: m.id }); }
+        } else if (a.tipo === 'porPagar') {
+          const p = nuevoPago({ nombre: a.nota, monto: a.monto, moneda: a.moneda, fecha: a.fecha, mensual: a.mensual });
+          estado.pagos.push(p);
+          lote.push({ porPagar: p.id });
+        } else if (a.tipo === 'saldo') {
+          const m = ajustarA(estado, a.cuenta, a.moneda, a.monto);
+          if (m) lote.push({ mov: m.id });
+        } else {
+          const entra = a.tipo === 'movimiento' ? a.monedaDestino ?? a.moneda : a.moneda;
+          const m = nuevoMovimiento({ ...a, monedaDestino: a.monedaDestino ?? a.moneda, montoDestino: a.montoDestino ?? a.monto, cotizacionDia: a.tipo !== 'gasto' && entra !== 'ARS' ? vale(entra) : undefined });
+          estado.movimientos.push(m);
+          lote.push({ mov: m.id });
+        }
+        if (a.cuenta) resaltar.cuentas.set(a.cuenta, a.tipo === 'ingreso' ? 'sube' : 'baja');
+        if (a.destino) resaltar.cuentas.set(a.destino, 'sube');
+      }
+      guardar();
+      render();
+      limpiarResaltado();
+      propuestas = [];
+      ultimoLote = lote;
+      festejar(lista);
+      zona.replaceChildren(lote.length ? el('div', { class: 'contar-ejemplos' }, botonChip('Deshacer lo que anotaste', deshacer)) : '');
+    } finally { anotando = false; }
+  }
+
+  function festejar(lista) {
+    const a = lista[0];
+    const s = saldos(estado);
+    const negativa = lista.flatMap((x) => (['gasto', 'pago', 'movimiento'].includes(x.tipo) && s[x.cuenta]?.[x.moneda] < 0 ? [x] : []))[0];
+    if (lista.some((x) => x.destino === 'caja')) sonar.cajaEntra();
+    else if (lista.some((x) => x.tipo === 'ingreso')) { sonar.ingreso(); lluviaMonedas(); } else if (lista.some((x) => x.tipo === 'pago')) sonar.pagado();
+    else if (lista.some((x) => x.tipo === 'gasto')) sonar.gasto(); else sonar.ok();
+    if (negativa) { moni.reaccionar(`Anotado, pero ${nombreCuenta(negativa.cuenta)} quedó en ${fmt(s[negativa.cuenta][negativa.moneda], negativa.moneda)}. ¿Seguro que salió de ahí?`, 'preocupado'); return; }
+    if (lista.length > 1) { moni.reaccionar(`Listo, anoté las ${lista.length} cosas.`, 'bien'); return; }
+    const queda = a.cuenta ? `${fmt(s[a.cuenta]?.[a.moneda] ?? 0, a.moneda)} en ${nombreCuenta(a.cuenta)}` : '';
+    if (a.tipo === 'ingreso') moni.reaccionar(`¡Bien! Ahora tenés ${queda}.`, 'festejo');
+    else if (a.tipo === 'porPagar') moni.reaccionar(`Anotado. Te aparto ${fmt(a.monto, a.moneda)} para ${a.nota}.`, 'bien');
+    else if (a.tipo === 'saldo') moni.reaccionar(`Corregido: ${queda}.`, 'bien');
+    else if (a.destino === 'caja') moni.reaccionar(`¡Guardado en la caja fuerte! Te quedan ${queda}.`, 'festejo');
+    else if (a.tipo === 'movimiento') moni.reaccionar(`Listo. Quedan ${queda} y ${fmt(s[a.destino]?.[a.monedaDestino ?? a.moneda] ?? 0, a.monedaDestino ?? a.moneda)} en ${nombreCuenta(a.destino)}.`, 'bien');
+    else moni.reaccionar(`Anotado. Te quedan ${queda}.`, 'bien');
+  }
+
+  function sacarLote(lote) {
+    for (const x of [...lote].reverse()) {
+      if (x.pago) deshacerPago(estado, x.pago);
+      else if (x.porPagar) estado.pagos = estado.pagos.filter((p) => p.id !== x.porPagar);
+      else estado.movimientos = estado.movimientos.filter((m) => m.id !== x.mov);
+    }
+    guardar();
+    render();
+    sonar.borrar();
+    limpiar();
+    moni.reaccionar('Deshecho. Quedó todo como estaba antes.', 'bien');
+  }
+  async function deshacer() {
+    if (ultimoLote?.length) { const l = ultimoLote; ultimoLote = null; sacarLote(l); return; }
+    const m = estado.movimientos.at(-1);
+    if (!m) { moni.reaccionar('Todavía no hay nada anotado.', 'atento'); return; }
+    const r = await preguntar({ titulo: '¿Borro lo último?', texto: `${m.nota || NOMBRE_MOV[m.tipo]}, ${fmt(m.monto, m.moneda)}. Los saldos se acomodan solos.`, si: 'Borrar', peligro: true });
+    if (r) sacarLote([puedeDeshacerPago(estado, m) ? { pago: m.id } : { mov: m.id }]);
+  }
+
+  // ----- Lo que le decís -----
+  async function decirle() {
+    const texto = campo.value.trim();
+    if (!texto) { mostrarEjemplos(); campo.focus(); return; }
+    const mod = await cargarEntender();
+    if (!mod) { avisar('No pude cargar esta parte. Usá el botón + mientras tanto.'); return; }
+    const ctx = contexto();
+    let r = mod.entender(texto, ctx);
+    // Compró dólares sin decir a cuánto y ahora contesta "a 1600": corrige el precio.
+    const precio = propuestas.length === 1 && propuestas[0].estimado && /^(?:no,?\s*)?(?:(?:fue|eran?|los pague|los pagué)\s+)?(?:a\s+)?\$?\s*[\d.,]+\s*(?:pesos)?$/i.test(texto)
+      ? leerMonto(texto.match(/[\d.,]*\d/)[0]) : null;
+    if (precio) {
+      const [a] = propuestas;
+      const compra = a.moneda === 'ARS';
+      const total = Math.round((compra ? a.montoDestino : a.monto) * precio * 100) / 100;
+      campo.value = '';
+      crecer();
+      proponer([{ ...a, estimado: false, [compra ? 'monto' : 'montoDestino']: total }]);
+      return;
+    }
+    if (sinMonto && texto.length < 30 && !r.consulta && !r.deshacer) {
+      const junto = mod.entender(`${sinMonto} ${texto}`, ctx);
+      if (junto.acciones || junto.opciones) r = junto;
+    }
+    sinMonto = '';
+    propuestas = [];
+    limpiar();
+    if (r.falta === 'monto') {
+      sinMonto = texto;
+      campo.value = '';
+      crecer();
+      campo.focus();
+      moni.reaccionar('¿Cuánta plata fue?', 'atento');
+      return;
+    }
+    if (r.nada) {
+      moni.reaccionar('Eso no lo entendí. Probá decirme qué hiciste y cuánto, como en estos ejemplos.', 'atento');
+      mostrarEjemplos();
+      return; // la frase queda escrita para poder corregirla
+    }
+    campo.value = '';
+    crecer();
+    campo.blur();
+    if (r.deshacer) { deshacer(); return; }
+    if (r.consulta) { moni.reaccionar(responder(r.consulta, r.cuenta), 'feliz'); return; }
+    if (r.opciones) {
+      moni.reaccionar(r.pregunta, 'atento');
+      zona.replaceChildren(el('div', { class: 'contar-ejemplos' }, r.opciones.map((o) => botonChip(o.texto, () => proponer(o.acciones)))));
+      return;
+    }
+    proponer(r.acciones);
+  }
+  form.addEventListener('submit', (e) => { e.preventDefault(); decirle(); });
+  campo.addEventListener('input', crecer);
+  campo.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); decirle(); } });
+})();

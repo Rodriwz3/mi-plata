@@ -16,7 +16,7 @@ export function frases(d) {
   const consejos = [];
 
   if (!d.hayMovimientos) {
-    lista.push({ texto: 'Soy Coin y te cuido la plata. Tocá el + para anotar tu primer movimiento.', animo: 'feliz' });
+    lista.push({ texto: 'Soy Coin y te cuido la plata. Contame acá abajo qué gastaste o cobraste y yo lo anoto.', animo: 'feliz' });
   }
 
   const pagos = [...(d.pagos ?? [])].filter((p) => p.dias != null && p.dias <= 3).sort((a, b) => a.dias - b.dias);

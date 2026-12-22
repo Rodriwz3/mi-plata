@@ -1,7 +1,7 @@
 // Service worker: guarda una copia de la app para que abra sin internet.
 // Solo maneja archivos de la app; la cotización del Banco Central va directo a internet.
 
-const CACHE = 'mi-plata-v25';
+const CACHE = 'mi-plata-v26';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ARCHIVOS = [
   './cotizacion.js',
   './iconos.js',
   './charla.js',
+  './entender.js',
   './bichito.js',
   './sonidos.js',
   './sonidos/toque.mp3',
