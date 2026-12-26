@@ -885,3 +885,7 @@ body.calmo .lluvia, body.calmo .rayos, body.calmo .estrellita { display: none; }
 .contar-botones { scroll-margin-bottom: 120px; display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 10px; }
 .contar-elegir { flex: 1 1 100%; }
 .contar-elegir p { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.contar-orden { padding: 14px 16px; }
+.contar-orden strong { font-size: 18px; }
+.contar-orden.contar-caja strong { color: var(--rojo); }
+.contar-elegir > .chip { margin-top: -4px; }

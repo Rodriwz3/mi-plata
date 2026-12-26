@@ -5,7 +5,6 @@
 //   { acciones: [...] }                     lo que entendió, para confirmar
 //   { pregunta, opciones: [{ texto, acciones }] }   necesita que elijas
 //   { falta: 'monto' }                      sabe qué hiciste pero no cuánto
-//   { consulta: 'saldo'|'caja'|'gastoHoy'|'gastoMes', cuenta }   le preguntaste algo
 //   { deshacer: true }                      querés borrar lo último
 //   { nada: true }                          no entendió
 //
@@ -32,8 +31,8 @@ const PALABRAS = {
   novecientos: 900, novecientas: 900, gamba: 100, medio: 0.5, media: 0.5,
 };
 const MULTIPLOS = { mil: 1e3, k: 1e3, luca: 1e3, lucas: 1e3, luquita: 1e3, luquitas: 1e3, palo: 1e6, palos: 1e6, millon: 1e6, millones: 1e6 };
-const DOLAR = 'dolares|dolar|usd|u\\$s|us\\$|u\\$d|verdes';
-const EURO = 'euros|euro|eur|€';
+export const DOLAR = 'dolares|dolar|usd|u\\$s|us\\$|u\\$d|verdes';
+export const EURO = 'euros|euro|eur|€';
 
 function literal(s) {
   let t = s;
@@ -121,10 +120,10 @@ export function buscarMontos(n) {
 const CASUAL = '(?:(?:el|la|los|las|mi|mis|un|una)\\s+)?';
 const PREP = `(?:(de|del|desde|con|en|a|al|para|hacia|por)\\s+)?${CASUAL}`;
 
-function escapar(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+export function escapar(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 // Menciones de cuentas propias, en orden: [{ id, prep, desde, hasta, generica }]
-function buscarCuentas(n, ctx) {
+export function buscarCuentas(n, ctx) {
   const lista = [];
   const agregar = (id, patron, generica = false) => {
     if (!id) return;
@@ -164,17 +163,24 @@ const opuesta = (id, ctx) => (tipoDe(id, ctx) === 'fisico' ? cuentaVirtual(ctx) 
 // ---------- Fechas ----------
 const DIAS = ['domingo', 'lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado'];
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-const RE_FECHA = new RegExp(`(?<![a-z])(?:(anteayer|antes de ayer)|(ayer|anoche)|(hoy|recien|esta (?:manana|tarde|noche)|ahora)|(manana)|(?:el\\s+)?(?:dia\\s+)?(\\d{1,2})\\s+de\\s+(${MESES.join('|')}|setiembre)|(?:el|dia|del)\\s+(\\d{1,2})(?![\\d.,]*\\d|\\s*(?:mil|k|lucas?|palos?|pesos|${DOLAR}|${EURO})(?![a-z]))|(?:el\\s+)?(${DIAS.join('|')})(?:\\s+pasado)?)(?![a-z])`);
+const RE_FECHA = new RegExp(`(?<![a-z])(?:(anteayer|antes de ayer)|(ayer|anoche)|(hoy|recien|esta (?:manana|tarde|noche)|ahora)|(manana)|(?:el\\s+)?(?:dia\\s+)?(\\d{1,2})\\s+de\\s+(${MESES.join('|')}|setiembre)|(?:el|los|al|dia|del)\\s+(?:dia\\s+)?(\\d{1,2})(?![\\d.,]*\\d|\\s*(?:mil|k|lucas?|palos?|pesos|${DOLAR}|${EURO})(?![a-z]))|(?:el\\s+)?(${DIAS.join('|')})(?:\\s+pasado)?)(?![a-z])`);
 
-function iso(d) {
+export function iso(d) {
   const p = (x) => String(x).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 // futura: para pagos que se vienen. Lo que ya hiciste nunca puede quedar en el futuro.
-function buscarFecha(n, hoy, futura = false) {
+export function buscarFecha(n, hoy, futura = false) {
+  const base = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  const hace = n.match(/(?<![a-z])hace\s+(\d{1,2}|un|una|dos|tres|cuatro|cinco|seis|siete)\s+(dias?|semanas?)(?![a-z])/);
+  if (hace) {
+    const k = (Number(hace[1]) || PALABRAS[hace[1]]) * (hace[2].startsWith('s') ? 7 : 1);
+    return { fecha: iso(new Date(base.getFullYear(), base.getMonth(), base.getDate() - k)), desde: hace.index, hasta: hace.index + hace[0].length };
+  }
+  const fin = futura && n.match(/(?<![a-z])(?:a |para )?(?:fin|fines) de mes(?![a-z])/);
+  if (fin) return { fecha: iso(new Date(base.getFullYear(), base.getMonth() + 1, 0)), desde: fin.index, hasta: fin.index + fin[0].length };
   const m = n.match(RE_FECHA);
   if (!m) return null;
-  const base = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
   const mas = (k) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + k);
   let d = base;
   if (m[1]) d = mas(-2);
@@ -204,23 +210,28 @@ function buscarFecha(n, hoy, futura = false) {
 
 // ---------- Verbos ----------
 const V = (p) => new RegExp(`(?<![a-z])(?:${p})(?![a-z])`);
-const VERBOS = {
+// Un verbo en -ar dicho de cualquier forma: agregué, agregá, agregame, agregar, agregale, agregues...
+const CLITICO = '(?:me|te|le|les|lo|la|los|las|melo|mela|selo|sela|nos)?';
+const ar = (raiz, conE = raiz) => `(?:${raiz}(?:ar|amos|aste|ando|a)|${conE}(?:emos|es|e))${CLITICO}`;
+export const VERBOS = {
   porPagar: V('(?:tengo|tenemos|hay|tendria) que pagar|(?:le |les )?debo|voy a (?:tener que )?pagar|me falta pagar|se me viene'),
-  recibe: V('cobre|cobramos|recibi|gane|ingres[oe]|entraron|entro|encontre|(?:me|nos)\\s+(?:lo |la |los |las )?(?:pagaron|pago|dieron|dio|transfirieron|transfirio|depositaron|deposito|devolvieron|devolvio|mandaron|mando|regalaron|regalo|prestaron|presto|pasaron|paso|giraron|giro|entraron|entro|enviaron|envio)'),
+  recibe: V(`${ar('cobr')}|cobro|recib(?:i|o|ir|imos|iste)|gan(?:e|o|ar|amos)|ingres[oea]|ingresar|ingresaron|entraron|entro|encontre|llego|llegaron|cayo|cayeron|(?:me|nos)\\s+(?:lo |la |los |las )?(?:pagaron|pago|paga|dieron|dio|da|transfirieron|transfirio|depositaron|deposito|devolvieron|devolvio|mandaron|mando|regalaron|regalo|prestaron|presto|pasaron|paso|giraron|giro|entraron|entro|enviaron|envio|llego|llegaron|cayo|cayeron)`),
   da: V('(?:le|les)\\s+(?:lo |la |los |las )?(?:di|pase|transferi|mande|pague|devolvi|preste|deposite|gire|envie|deje|regale)|se\\s+(?:lo|la|los|las)\\s+(?:di|pase|transferi|mande|pague|devolvi)'),
-  compra: V('(?:me )?compre|compramos'),
-  vende: V('vendi|vendimos'),
-  ahorra: V('ahorre|ahorramos|guarde|guardamos|separe|aparte'),
-  saca: V('saque|sacamos|retire|extraje'),
-  cambia: V('(?:me )?cambie|cambiamos|intercambie|intercambiamos|(?:me )?cambi(?:o|aron)|hice (?:un )?cambio'),
-  mueve: V('pase|pasamos|movi|movimos|meti|metimos|deposite|depositamos|puse|cargue|transferi|transferimos'),
+  compra: V(`(?:me )?${ar('compr')}|compro`),
+  vende: V(`vend(?:i|o|e|er|imos|ele|elos)`),
+  ahorra: V(`${ar('ahorr')}|ahorro|${ar('guard')}|${ar('separ')}|${ar('apart')}|${ar('reserv')}`),
+  saca: V(`${ar('sac', 'saqu')}|${ar('retir')}|extra(?:je|er|e)`),
+  resta: V(`${ar('quit')}|${ar('rest')}|${ar('descont')}|descuent[ae]${CLITICO}`),
+  cambia: V(`(?:me )?${ar('cambi')}|${ar('intercambi')}|(?:me )?cambi(?:o|aron)|hice (?:un )?cambio`),
+  mueve: V(`${ar('pas')}|mov(?:i|er|e|imos)${CLITICO}|muev[ea]${CLITICO}|met(?:i|er|e|imos)${CLITICO}|${ar('deposit')}|pus(?:e|imos)|pon(?:e|er|ga|gas)${CLITICO}|${ar('carg', 'cargu')}|transfer(?:i|ir|imos)${CLITICO}|transfier[ea]`),
+  agrega: V(`${ar('agreg', 'agregu')}|${ar('sum')}|anadi(?:r)?${CLITICO}|${ar('anot')}|${ar('registr')}|${ar('aument')}|subi(?:r)?${CLITICO}|${ar('incorpor')}`),
   tiene: V('tengo|me quedan?|me quedaron|hay'),
-  gasta: V('gaste|gastamos|gasto|pague|pagamos|abone|di|deje|done|perdi|invite|preste|devolvi|mande|envie|gire|me cobraron|me costo|costo|me salio|me salieron|salio|se me fueron?|me descontaron|me debitaron'),
+  gasta: V(`${ar('gast')}|gasto|${ar('pag', 'pagu')}|pagado|pago|${ar('abon')}|di|deje|done|perdi|invite|preste|devolvi|mande|envie|gire|me cobraron|me costo|costo|me salio|me salieron|salio|se me fueron?|me descontaron|me debitaron`),
 };
 const RE_VERBO_CUALQUIERA = Object.values(VERBOS);
 
 // ---------- Nota: lo que queda de la frase al sacar todo lo que ya se entendió ----------
-const RELLENO = 'che|coin|hola|bueno|dale|unos|unas|como|aprox|aproximadamente|mas o menos|en total|total|plata|guita|pesos?|me|le|les|se|lo|los|la|las|y|tambien|despues|luego|ademas|que|ya|recien|ella|ellos|para mi|por favor|porfa';
+const RELLENO = 'che|coin|hola|bueno|dale|unos|unas|como|aprox|aproximadamente|mas o menos|en total|total|plata|guita|pesos?|me|le|les|se|lo|los|la|las|y|tambien|despues|luego|ademas|que|ya|mas|otros?|otras?|recien|ella|ellos|quiero|queria|necesito|voy|para mi|por favor|porfa';
 const BORDE = 'de|del|desde|con|en|a|al|para|hacia|por|el|la|los|las|un|una|unos|unas|mi|mis|y|e|que|lo';
 function sacarNota(original, n, tramos) {
   const letras = [...original];
@@ -240,9 +251,12 @@ function sacarNota(original, n, tramos) {
 }
 
 // ---------- Pagos anotados en "Por pagar" ----------
-const PAGUE = V('pague|pagamos|abone');
+// "Mercado Pago" tiene la palabra "pago" adentro, y no es que hayas pagado.
+export const sinNombres = (n, ctx) => ['mercado pago', 'mercadopago', ...ctx.cuentas.map((c) => normalizar(c.nombre).trim())]
+  .filter((x) => x.length > 3).reduce((t, x) => t.replaceAll(x, '_'.repeat(x.length)), n);
+const PAGUE = V(`${ar('pag', 'pagu')}|pagado|${ar('abon')}`);
 function buscarPago(n, ctx, yaPague = false) {
-  if (!yaPague && !PAGUE.test(n)) return null;
+  if (!yaPague && !PAGUE.test(sinNombres(n, ctx))) return null;
   for (const p of ctx.pagos ?? []) {
     const nombre = normalizar(p.nombre).trim();
     const m = nombre.length > 2 && n.match(new RegExp(`(?<![a-z])${escapar(nombre)}(?![a-z])`));
@@ -261,20 +275,27 @@ function entenderParte(original, ctx, heredado = {}) {
   const hablaDeDivisa = new RegExp(`(?<![a-z])(?:${DOLAR}|${EURO})(?![a-z])`).test(n);
   for (const x of montos) {
     if (x.moneda || !x.digito || x.valor >= 200 || hablaDeDivisa) continue;
-    if (menciones.some((c) => c.id === 'caja') && VERBOS.saca.test(n) && (ctx.saldos?.caja?.USD ?? 0) >= x.valor) x.moneda = 'USD';
+    if (menciones.some((c) => c.id === 'caja') && (VERBOS.saca.test(n) || VERBOS.resta.test(n)) && (ctx.saldos?.caja?.USD ?? 0) >= x.valor) x.moneda = 'USD';
     else x.valor *= 1000;
   }
-  const es = Object.fromEntries(Object.entries(VERBOS).map(([k, r]) => [k, r.test(n)]));
+  const v = sinNombres(n, ctx);
+  const es = Object.fromEntries(Object.entries(VERBOS).map(([k, r]) => [k, r.test(v)]));
   const sinVerbo = !Object.values(es).some(Boolean);
+  // "agregá un pago de inglés de 30 lucas el 28", "apartá 30 lucas para inglés": se viene, todavía no salió.
+  if (es.agrega && /(?<![a-z])(?:pago|vencimiento|deuda|cuotas?)(?![a-z])/.test(v) && !/pague|(?<![a-z])ya(?![a-z])/.test(v)) { es.porPagar = true; es.gasta = false; }
+  if (es.ahorra && /(?<![a-z])(?:apart|separ|reserv)/.test(n) && /(?<![a-z])para(?![a-z])/.test(n) && !menciones.some((x) => x.id === 'caja')) { es.porPagar = true; es.gasta = false; }
+  if (es.saca && /(?<![a-z])saca(?:r)?le(?![a-z])/.test(v)) es.resta = true;
+  if (es.agrega && (es.ahorra || es.mueve || es.gasta || es.recibe || es.compra || es.vende || es.saca || es.resta)) es.agrega = false;
   if (sinVerbo && heredado.es) Object.assign(es, heredado.es);
   const deAntes = sinVerbo && heredado.es ? heredado.cuenta : null; // misma cuenta solo si sigue la misma lista
+  if (es.porPagar && !/(?<![a-z])(?:pague|pagado|gaste)(?![a-z])/.test(v)) es.gasta = false;
   const fecha = buscarFecha(n, ctx.hoy, es.porPagar && !es.gasta);
   const extra = fecha ? { fecha: fecha.fecha } : heredado.fecha ? { fecha: heredado.fecha } : {};
   const tramos = [
     ...montos.map((m) => [m.desde, m.hasta]), ...menciones.map((m) => [m.desde, m.hasta]),
     ...(fecha ? [[fecha.desde, fecha.hasta]] : []),
     ...RE_VERBO_CUALQUIERA.flatMap((r) => [...n.matchAll(new RegExp(r.source, 'g'))].map((m) => [m.index, m.index + m[0].length])),
-    ...[...n.matchAll(/(?<![a-z])(?:cada un[oa]|c\/u|mensual(?:es|mente)?|todos los meses|por mes)(?![a-z])/g)].map((m) => [m.index, m.index + m[0].length]),
+    ...[...n.matchAll(/(?<![a-z])(?:cada un[oa]|c\/u|mensual(?:es|mente)?|todos los meses|por mes|(?:de )?cada mes|(?:un |una |el |la |otro |otra )?(?:nuev[oa] )?(?:gasto|ingreso|pago|vencimiento|deuda)(?: nuev[oa])?(?: pendiente)?)(?![a-z])/g)].map((m) => [m.index, m.index + m[0].length]),
   ];
   for (const x of montos) { // la palabra pegada al monto ("por 3000", "5 mil y pico") no es la nota
     const a = n.slice(0, x.desde).match(/(?<![a-z])(?:a|por|con|de|en|como|unos|unas)\s+$/);
@@ -282,11 +303,12 @@ function entenderParte(original, ctx, heredado = {}) {
     const d = n.slice(x.hasta).match(/^\s+y (?:pico|algo)(?![a-z])/);
     if (d) tramos.push([x.hasta, x.hasta + d[0].length]);
   }
+  if (es.porPagar) for (const x of n.matchAll(/(?<![a-z\d])(?:en )?(?:\d+|[a-z]+) cuotas(?: de)?(?![a-z])/g)) tramos.push([x.index, x.index + x[0].length]);
   for (const x of n.matchAll(/(?<![a-z])(?:me |nos )?(?:fui|fuimos|estuve|sali|salimos)(?![a-z])/g)) tramos.push([x.index, x.index + x[0].length]);
   const nota = () => sacarNota(original, n, tramos);
-  const memoria = { es, paga: PAGUE.test(n) || (sinVerbo && Boolean(heredado.paga)), fecha: extra.fecha, cuenta: menciones[0]?.id ?? null, sinCuenta: !menciones.length, heredaVerbo: sinVerbo && Boolean(heredado.es) };
+  const memoria = { es, paga: PAGUE.test(v) || (sinVerbo && Boolean(heredado.paga)), fecha: extra.fecha, cuenta: menciones[0]?.id ?? null, sinCuenta: !menciones.length, heredaVerbo: sinVerbo && Boolean(heredado.es) };
   // Si no dijiste con qué cuenta, se marca como supuesta: la app te la pregunta en vez de elegir sola.
-  const supone = !menciones.some((x) => x.id !== 'caja') && !deAntes && !/(?<![a-z])(?:transfer|transfir|deposit)/.test(n);
+  const supone = !menciones.some((x) => x.id !== 'caja') && !deAntes && (menciones.length > 0 || !/(?<![a-z])(?:transfer|transfir|deposit)/.test(n));
   const marcar = (a) => {
     if (supone && a.cuenta === ctx.preferida && (['gasto', 'ingreso', 'pago'].includes(a.tipo) || (a.tipo === 'movimiento' && a.destino === 'caja'))) a.supuesta = true;
     return a;
@@ -311,7 +333,11 @@ function entenderParte(original, ctx, heredado = {}) {
 
   // Pago a futuro
   if (es.porPagar) {
-    return listo({ tipo: 'porPagar', nota: nota() || 'Pago', monto: m.valor, moneda, fecha: fecha?.fecha ?? null, mensual: /todos los meses|por mes|mensual/.test(n) });
+    const c = n.match(/(?<![a-z\d])(\d+|[a-z]+) cuotas(?![a-z])/);
+    const cuotas = c ? Number(c[1]) || PALABRAS[c[1]] || null : null;
+    // "120 lucas en 6 cuotas" es el total; "6 cuotas de 20 lucas" es cada una.
+    const monto = cuotas > 1 && c.index > m.desde ? Math.round((m.valor / cuotas) * 100) / 100 : m.valor;
+    return listo({ tipo: 'porPagar', nota: nota() || 'Pago', monto, moneda, fecha: fecha?.fecha ?? null, mensual: Boolean(cuotas) || /todos los meses|por mes|cada mes|mensual/.test(n), ...(cuotas ? { cuotas } : {}) });
   }
 
   // Compra o venta de dólares / euros
@@ -374,7 +400,7 @@ function entenderParte(original, ctx, heredado = {}) {
 
   // Ahorrar: a la caja fuerte
   const aCaja = menciones.find((x) => x.id === 'caja' && x.prep !== 'de' && x.prep !== 'del' && x.prep !== 'desde');
-  if (es.ahorra || (es.mueve && aCaja)) {
+  if (es.ahorra || ((es.mueve || es.agrega) && aCaja)) {
     const destinoOtro = menciones.find((x) => x.id !== 'caja' && /^(?:en|a|al)$/.test(x.prep ?? '') && !aCaja && tipoDe(x.id, ctx) !== 'fisico');
     const origen = menciones.find((x) => x.id !== 'caja' && x !== destinoOtro);
     if (!destinoOtro) {
@@ -382,20 +408,41 @@ function entenderParte(original, ctx, heredado = {}) {
       if (moneda !== 'ARS' && !origen) {
         const con = ctx.cuentas.find((c) => c.tipo !== 'caja' && (ctx.saldos?.[c.id]?.[moneda] ?? 0) >= m.valor);
         if (con) return listo({ ...base, cuenta: con.id });
+        if (/(?<![a-z])(?:ya (?:los |las )?ten[ig]|no los compre|regal|me (?:los )?dieron|me (?:los )?dio|cobre|gane|encontre|solo (?:sum|agreg))/.test(n)) {
+          return listo({ tipo: 'ingreso', cuenta: 'caja', moneda, monto: m.valor, nota: /regal/.test(n) ? 'Regalo' : 'Ahorro', ...extra });
+        }
         const vale = ctx.cot?.[moneda]?.hoy;
         const precio = montos[1]?.valor;
         const yaTenia = { tipo: 'ingreso', cuenta: 'caja', moneda, monto: m.valor, nota: nota() || 'Ahorro', ...extra };
         const compro = { ...base, moneda: 'ARS', cuenta: ctx.preferida, monto: Math.round(m.valor * (precio ?? vale ?? 0) * 100) / 100, monedaDestino: moneda, montoDestino: m.valor, nota: moneda === 'EUR' ? 'Compré euros' : 'Compré dólares', estimado: !precio };
         if (!compro.monto) return listo(yaTenia);
-        return { pregunta: `¿Esos ${moneda === 'EUR' ? 'euros' : 'dólares'} los compraste con pesos o ya los tenías?`, opciones: [{ texto: 'Los compré', acciones: [marcar(compro)] }, { texto: 'Ya los tenía', acciones: [yaTenia] }], memoria };
+        const opciones = [{ texto: 'Los compré con pesos', acciones: [marcar(compro)] }, { texto: 'Ya los tenía, solo sumalos', acciones: [yaTenia] }];
+        if (precio) return listo(compro);
+        return { pregunta: `¿Esos ${moneda === 'EUR' ? 'euros' : 'dólares'} los compraste con pesos o ya los tenías?`, opciones: es.agrega ? opciones.reverse() : opciones, memoria };
       }
-      return listo({ ...base, cuenta: origen?.id ?? ctx.preferida });
+      return listo({ ...base, cuenta: origen?.id ?? ctx.preferida, ...(origen ? {} : { sumable: true }) });
     }
     return listo({ tipo: 'movimiento', cuenta: origen?.id ?? opuesta(destinoOtro.id, ctx), destino: destinoOtro.id, moneda, monto: m.valor, nota: nota(), ...extra });
   }
 
+  // "Agregá 5000 a efectivo"
+  if (es.agrega) {
+    const de = menciones.find((x) => /^(?:de|del|desde)$/.test(x.prep ?? ''));
+    const a = menciones.find((x) => x !== de);
+    if (a && de) return listo({ tipo: 'movimiento', cuenta: de.id, destino: a.id, moneda, monto: m.valor, nota: nota(), ...extra });
+    if (a) return listo({ tipo: 'ingreso', cuenta: a.id, moneda, monto: m.valor, nota: nota(), ...extra });
+    const base = { cuenta: ctx.preferida, moneda, monto: m.valor, nota: nota(), ...extra };
+    return { pregunta: '¿Los gastaste o te entraron?', opciones: [{ texto: 'Los gasté', acciones: [marcar({ tipo: 'gasto', ...base })] }, { texto: 'Me entraron', acciones: [marcar({ tipo: 'ingreso', ...base })] }], memoria };
+  }
+
+  // "Restale 5000 a Brubank", "saqué 5000 de efectivo": salió de ahí, no fue al bolsillo.
+  const unaSola = menciones.length === 1 && menciones[0].id !== 'caja' ? menciones[0] : null;
+  if (unaSola && (es.resta || (es.saca && tipoDe(unaSola.id, ctx) === 'fisico' && /^(?:de|del|desde|a|al)$/.test(unaSola.prep ?? '')))) {
+    return listo({ tipo: 'gasto', cuenta: unaSola.id, moneda, monto: m.valor, nota: nota(), ...extra });
+  }
+
   // Sacar plata: de la caja fuerte o del cajero
-  if (es.saca) {
+  if (es.saca || (es.resta && menciones.some((x) => x.id === 'caja'))) {
     const caja = menciones.find((x) => x.id === 'caja');
     const otra = menciones.find((x) => x.id !== 'caja');
     const destino = otra && tipoDe(otra.id, ctx) === 'fisico' ? otra.id : cuentaFisica(ctx);
@@ -414,7 +461,7 @@ function entenderParte(original, ctx, heredado = {}) {
 
   // Mover entre cuentas propias
   const aOtraPersona = es.da || (es.mueve && !es.cambia && !menciones.some((x) => /^(?:a|al|en|hacia|para)$/.test(x.prep ?? '')) && menciones.length < 2);
-  if (es.cambia || (es.mueve && !aOtraPersona)) {
+  if (es.cambia || (es.mueve && !aOtraPersona && !es.gasta)) {
     let [a, b] = menciones;
     let sale = null;
     let entra = null;
@@ -425,7 +472,7 @@ function entenderParte(original, ctx, heredado = {}) {
       const esDestino = es.cambia ? /^(?:a|al|por|hacia|para)$/.test(a.prep ?? '') : /^(?:a|al|en|hacia|para)$/.test(a.prep ?? '');
       if (esDestino) {
         entra = a.id;
-        const otraVirtual = /(?<![a-z])(?:transferi|transferimos|cargue)(?![a-z])/.test(n) && esVirtual(a.id, ctx)
+        const otraVirtual = /(?<![a-z])(?:transf[a-z]+|carg[a-z]+)(?![a-z])/.test(n) && esVirtual(a.id, ctx)
           ? (ctx.preferida !== a.id && esVirtual(ctx.preferida, ctx) ? ctx.preferida : ctx.cuentas.find((c) => c.tipo === 'virtual' && c.id !== a.id)?.id) : null;
         sale = otraVirtual ?? opuesta(a.id, ctx);
       } else { sale = a.id; entra = opuesta(a.id, ctx); }
@@ -461,7 +508,7 @@ function partir(texto, ctx) {
   const n = normalizar(texto);
   const montos = buscarMontos(n);
   const cortes = [];
-  for (const m of n.matchAll(/[,.;]+(?=\s|$)|\n+|(?<![a-z])(?:y|e|despues|luego|ademas|tambien|mas)(?![a-z])/g)) {
+  for (const m of n.matchAll(/[,.;]+(?=\s|$)|\n+|(?<![a-z])(?:y|e|despues|luego|ademas|tambien|mas(?=\s+\$?\d))(?![a-z])/g)) {
     if (montos.some((x) => m.index >= x.desde && m.index < x.hasta)) continue;
     cortes.push([m.index, m.index + m[0].length]);
   }
@@ -473,10 +520,10 @@ function partir(texto, ctx) {
   }
   let paga = false; // "pagué inglés y el gimnasio": el segundo también es un pago
   const valeSolo = (t) => {
-    const s = normalizar(t);
+    const s = sinNombres(normalizar(t), ctx);
     if (PAGUE.test(s)) paga = true;
     else if (Object.values(VERBOS).some((v) => v.test(s))) paga = false;
-    return buscarMontos(s).length > 0 || Boolean(buscarPago(s, ctx, paga));
+    return buscarMontos(s).length > 0 || Boolean(buscarPago(normalizar(t), ctx, paga));
   };
   const partes = [];
   let suelto = '';
@@ -508,12 +555,36 @@ function partir(texto, ctx) {
   return partes;
 }
 
-function buscarConsulta(n, ctx) {
-  if (!/(?<![a-z])(?:cuant[oa]s?|que saldo|como vengo|como estoy)(?![a-z])/.test(n)) return null;
-  if (V('gaste|gasto|llevo gastado|se me fue').test(n)) return { consulta: V('hoy').test(n) ? 'gastoHoy' : 'gastoMes' };
-  const c = buscarCuentas(n, ctx).find((x) => !x.sobra);
-  if (c?.id === 'caja' || V('ahorre|ahorrado|ahorros').test(n)) return { consulta: 'caja' };
-  return { consulta: 'saldo', cuenta: c && !c.generica ? c.id : null };
+// ---------- Errores de tipeo ----------
+const VERBOS_BIEN = ['gaste', 'gasto', 'pague', 'compre', 'cobre', 'ahorre', 'guarde', 'saque', 'cambie', 'agrega', 'agregue', 'agregar', 'agregale', 'transferi', 'deposite', 'retire', 'vendi', 'recibi', 'guarda', 'cuanto', 'borra', 'pagaron'];
+const COSAS_BIEN = ['efectivo', 'dolares', 'transferencia', 'mercado', 'brubank'];
+function distancia(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j += 1) d[0][j] = j;
+  for (let i = 1; i <= a.length; i += 1) {
+    for (let j = 1; j <= b.length; j += 1) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+// "gsate 5 lucas en efectvo" → "gaste 5 lucas en efectivo". Solo toca verbos al principio y nombres de cuentas.
+export function corregirTipeo(texto, ctx) {
+  const n = normalizar(texto);
+  const conVerbo = RE_VERBO_CUALQUIERA.some((v) => v.test(n));
+  const cosas = [...COSAS_BIEN, ...ctx.cuentas.flatMap((c) => normalizar(c.nombre).split(/\s+/))].filter((c) => c.length >= 6);
+  let orden = 0;
+  const conLucas = texto.replace(/(\d\s*)(l[a-z]{2,5})(?![a-z])/gi, (todo, num, w) => (normalizar(w) !== 'luca' && distancia(normalizar(w), 'lucas') === 1 ? `${num}lucas` : todo));
+  return conLucas.replace(/[\p{L}]+/gu, (palabra) => {
+    const p = normalizar(palabra);
+    orden += 1;
+    if (['dolores', 'gato', 'gata', 'gatos', 'gastos', 'pagos', 'sauce', 'cobro', 'pasto'].includes(p)) return palabra;
+    const parecida = (lista) => lista.find((v) => v !== p && v[0] === p[0] && distancia(v, p) <= (v.length >= 8 ? 2 : 1));
+    if (!conVerbo && orden <= 2 && p.length >= 4 && !VERBOS_BIEN.includes(p)) return parecida(VERBOS_BIEN) ?? palabra;
+    if (p.length >= 6 && !cosas.includes(p) && !RE_VERBO_CUALQUIERA.some((v) => v.test(p))) return parecida(cosas) ?? palabra;
+    return palabra;
+  });
 }
 
 export function entender(texto, ctxCrudo) {
@@ -521,8 +592,6 @@ export function entender(texto, ctxCrudo) {
   if (!limpio) return { nada: true };
   const ctx = { hoy: new Date(), pagos: [], ...ctxCrudo };
   const n = normalizar(limpio);
-  const consulta = buscarConsulta(n, ctx);
-  if (consulta) return consulta;
   if (!buscarMontos(n).length && /(?<![a-z])(?:deshac[a-z]*|borra(?:lo|r|me)?|elimina(?:lo|r)?|anula(?:lo|r)?|cancela(?:lo|r)?|me equivoque|estaba mal)(?![a-z])/.test(n)) return { deshacer: true };
 
   const acciones = [];

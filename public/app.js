@@ -1002,6 +1002,14 @@ async function borrarCuenta(c) {
   render();
 }
 
+function crearCuenta(nombre, tipo) {
+  const id = `${nombre.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 20) || 'cuenta'}-${Date.now().toString(36)}`;
+  const usados = new Set(estado.cuentas.map((c) => c.color));
+  const color = ['coral', 'rosa', 'gris', 'celeste', 'violeta', 'verde'].find((x) => !usados.has(x)) ?? 'gris';
+  estado.cuentas.splice(estado.cuentas.length - 1, 0, { id, nombre: nombre.slice(0, 30), tipo, icono: tipo === 'fisico' ? 'monedas' : 'banco', color });
+  return id;
+}
+
 $('#agregar-cuenta').addEventListener('click', async () => {
   const r = await preguntar({
     titulo: 'Nueva cuenta', si: 'Agregar',
@@ -1009,10 +1017,7 @@ $('#agregar-cuenta').addEventListener('click', async () => {
     opciones: [['virtual', 'Virtual (app o banco)'], ['fisico', 'En la mano (efectivo)']],
   });
   if (!r?.valor) return;
-  const id = `${r.valor.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').slice(0, 20) || 'cuenta'}-${Date.now().toString(36)}`;
-  const usados = new Set(estado.cuentas.map((c) => c.color));
-  const color = ['coral', 'rosa', 'gris', 'celeste', 'violeta', 'verde'].find((x) => !usados.has(x)) ?? 'gris';
-  estado.cuentas.splice(estado.cuentas.length - 1, 0, { id, nombre: r.valor.slice(0, 30), tipo: r.opcion, icono: r.opcion === 'fisico' ? 'monedas' : 'banco', color });
+  crearCuenta(r.valor, r.opcion);
   guardar();
   render();
   avisar('Cuenta agregada');
@@ -1636,13 +1641,17 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   const form = $('#contar-form');
   const campo = $('#contar-texto');
   const zona = $('#contar-respuesta');
-  const EJEMPLOS = ['Gasté 5 lucas en el súper', 'Cobré 50 mil en efectivo', 'Ahorré 20 lucas', 'Cambié 10 mil de efectivo por transferencia'];
+  const EJEMPLOS = ['Gasté 5 lucas en el súper', 'Agregá 100 dólares a la caja fuerte', 'Cambié 10 mil de efectivo por transferencia',
+    'Tengo que pagar 30 lucas de inglés el 28', 'Cambiá el último gasto a 6000', 'Agregá la cuenta Ualá', '¿Cuánto gasté este mes?', 'Usá el dólar blue'];
+  let propuestas = [];
+  let ordenPendiente = null; // cambio de la app esperando el "dale"
   let sinMonto = ''; // "gasté en el súper": falta el monto
   let ultimoLote = null; // lo último que anotó Coin, para deshacerlo
+  let opcionesAbiertas = null; // botones en pantalla: también se pueden contestar escribiendo
 
   // Se carga aparte: si un celu viejo no la soporta, el resto de la app sigue andando.
   let modulo = null;
-  const cargarEntender = () => (modulo ??= import('./entender.js').catch(() => { modulo = null; return null; }));
+  const cargarEntender = () => (modulo ??= import('./ordenes.js').catch(() => { modulo = null; return null; }));
   campo.addEventListener('focus', cargarEntender, { once: true });
 
   const limpiar = () => zona.replaceChildren();
@@ -1650,28 +1659,205 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   const botonChip = (texto, alTocar) => el('button', { type: 'button', class: 'chip', onclick: alTocar }, texto);
 
   function contexto() {
-    return { cuentas: estado.cuentas, pagos: estado.pagos.filter((p) => pendiente(p)), saldos: saldos(estado), cot: cotSimple(), preferida: cuentaPreferida(), hoy: new Date() };
+    return { cuentas: estado.cuentas, movimientos: estado.movimientos, pagosTodos: estado.pagos, meta: estado.meta, pendiente: propuestas.length > 0, pagos: estado.pagos.filter((p) => pendiente(p)), saldos: saldos(estado), cot: cotSimple(), preferida: cuentaPreferida(), hoy: new Date() };
   }
 
   function mostrarEjemplos() {
     zona.replaceChildren(el('div', { class: 'contar-ejemplos' }, EJEMPLOS.map((t) => botonChip(t, () => { campo.value = t; crecer(); campo.focus(); }))));
   }
 
-  function responder(consulta, cuentaId) {
+  const listaPlata = (bolsa) => MONEDAS.filter((m) => bolsa[m]).map((m) => fmt(bolsa[m], m)).join(' + ') || fmt(0);
+  const sinAcentos = (t) => (t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function sumar(movs) {
+    const bolsa = {};
+    for (const m of movs) bolsa[m.moneda] = Math.round(((bolsa[m.moneda] ?? 0) + m.monto) * 100) / 100;
+    return bolsa;
+  }
+  function responder(r) {
     const t = totales(estado, cotSimple());
-    const lista = (bolsa) => MONEDAS.filter((m) => bolsa[m]).map((m) => fmt(bolsa[m], m)).join(' + ') || fmt(0);
-    if (consulta === 'saldo') {
-      return cuentaId ? `En ${nombreCuenta(cuentaId)} tenés ${lista(saldos(estado)[cuentaId] ?? {})}.` : `Para usar tenés ${lista(t.disponible)}, y en la caja fuerte ${lista(t.caja)}.`;
+    const enRango = (tipo) => estado.movimientos.filter((m) => m.tipo === tipo && m.fecha >= r.desde && m.fecha <= r.hasta);
+    const c = r.consulta;
+    if (c === 'saldo') {
+      return r.cuenta ? `En ${nombreCuenta(r.cuenta)} tenés ${listaPlata(saldos(estado)[r.cuenta] ?? {})}.` : `Para usar tenés ${listaPlata(t.disponible)}, y en la caja fuerte ${listaPlata(t.caja)}.`;
     }
-    if (consulta === 'caja') return `En la caja fuerte tenés ${lista(t.caja)}.`;
-    if (consulta === 'gastoHoy') {
-      const bolsa = {};
-      for (const m of estado.movimientos) if (m.tipo === 'gasto' && m.fecha === hoyISO()) bolsa[m.moneda] = (bolsa[m.moneda] ?? 0) + m.monto;
-      return `Hoy gastaste ${lista(bolsa)}.`;
+    if (c === 'caja') return `En la caja fuerte tenés ${listaPlata(t.caja)}.`;
+    if (c === 'libre') return `Sacando lo apartado para pagos, te quedan libres ${listaPlata(libre(estado))}.`;
+    if (c === 'gasto') {
+      const que = sinAcentos(r.que);
+      const raiz = que.replace(/s$/, '');
+      const movs = enRango('gasto').filter((m) => !raiz || sinAcentos(m.nota).includes(raiz));
+      if (!movs.length) return `${r.texto} no gastaste nada${r.que ? ` en ${r.que}` : ''}, según lo que anotamos.`;
+      return `${r.texto} gastaste ${listaPlata(sumar(movs))}${r.que ? ` en ${r.que}` : ''}, en ${movs.length} ${movs.length === 1 ? 'vez' : 'veces'}.`;
     }
-    const r = resumenMes(estado, hoyISO().slice(0, 7));
-    const top = r.categorias[0];
-    return `Este mes gastaste ${lista(r.gastado)}.${top ? ` Lo más fuerte: ${top.nombre}, ${fmt(top.total)}.` : ''}`;
+    if (c === 'ingreso') return `${r.texto} te entraron ${listaPlata(sumar(enRango('ingreso')))}.`;
+    if (c === 'top') {
+      const grupos = {};
+      for (const m of enRango('gasto')) if (m.moneda === 'ARS') { const k = m.nota || 'Sin nota'; grupos[k] = (grupos[k] ?? 0) + m.monto; }
+      const orden = Object.entries(grupos).sort((x, y) => y[1] - x[1]).slice(0, 3);
+      return orden.length ? `${r.texto}, lo que más te llevó: ${orden.map(([k, v]) => `${k} ${fmt(v)}`).join(', ')}.` : `${r.texto} no hay gastos anotados.`;
+    }
+    if (c === 'cotizacion') {
+      const d = cot?.dolares ?? {};
+      const partes = [d.oficial && `oficial ${fmt(d.oficial.hoy)}`, d.blue && `blue ${fmt(d.blue.hoy)}`, cot?.EUR && `euro ${fmt(cot.EUR.hoy)}`].filter(Boolean);
+      return partes.length ? `Hoy: ${partes.join(', ')}.` : 'Todavía no tengo la cotización. Necesito internet la primera vez.';
+    }
+    if (c === 'convertir') {
+      const vale = cotSimple()?.[r.desde === 'ARS' ? r.a : r.desde]?.hoy;
+      if (!vale) return 'Todavía no tengo la cotización. Necesito internet la primera vez.';
+      return `${fmt(r.monto, r.desde)} son ${fmt(Math.round((r.desde === 'ARS' ? r.monto / vale : r.monto * vale) * 100) / 100, r.a)}, a ${fmt(vale)}.`;
+    }
+    if (c === 'porPagar') {
+      const lista = estado.pagos.filter((p) => pendiente(p)).sort((x, y) => (x.fecha ?? '9').localeCompare(y.fecha ?? '9'));
+      return lista.length ? `Te falta pagar ${lista.slice(0, 5).map((p) => `${p.nombre} ${fmt(p.monto, p.moneda)}`).join(', ')}${lista.length > 5 ? ` y ${lista.length - 5} más` : ''}. En total, ${listaPlata(apartado(estado))}.` : 'No tenés nada por pagar. ¡Bien ahí!';
+    }
+    if (c === 'meta') {
+      if (!estado.meta) return 'No tenés meta. Decime “meta de 1000 dólares” y la pongo.';
+      const falta = estado.meta.monto * (1 - progresoMeta(t));
+      return falta ? `Tu meta es ${fmt(estado.meta.monto, estado.meta.moneda)}. Te faltan ${fmt(Math.round(falta * 100) / 100, estado.meta.moneda)}.` : '¡Ya llegaste a la meta!';
+    }
+    if (c === 'ultimos') {
+      const lista = estado.movimientos.slice(-3).reverse();
+      return lista.length ? `Lo último: ${lista.map((m) => `${m.nota || NOMBRE_MOV[m.tipo]} ${fmt(m.monto, m.moneda)}`).join(', ')}.` : 'Todavía no hay nada anotado.';
+    }
+    mostrarEjemplos();
+    return 'Anoto gastos, cobros, ahorros y cambios, corrijo o borro lo cargado, y toco los ajustes. Por ejemplo:';
+  }
+
+  // ----- Cambios de la app -----
+  const nombreMov = (m) => `${m.nota || NOMBRE_MOV[m.tipo]}, ${fmt(m.monto, m.moneda)}`;
+  const cuando = (iso) => fechaLarga(iso, { day: 'numeric', month: 'long' });
+  // Lo que se cambia con un toque en Ajustes se hace directo; lo que toca tus datos se muestra antes.
+  function hacerDirecto(o) {
+    const cambiarSelect = (id, valor) => { const s = $(id); s.value = valor; s.dispatchEvent(new Event('change')); };
+    if (o.tipo === 'sonidos') { cambiarSelect('#sonidos', o.v ? 'si' : 'no'); return o.v ? 'Listo, vuelven los sonidos.' : 'Listo, me quedo calladito.'; }
+    if (o.tipo === 'animaciones') { cambiarSelect('#animaciones', o.v ? 'si' : 'no'); return o.v ? 'Animaciones prendidas.' : 'Animaciones apagadas.'; }
+    if (o.tipo === 'voz') { elegirVoz(o.v ? 'real' : 'no'); $('#moni-voz').value = o.v ? 'real' : 'no'; return o.v ? 'Listo. Tocame y te leo en voz alta.' : 'Listo, hablo solo con globitos.'; }
+    if (o.tipo === 'dolar') { elegirDolar(o.casa); return `Listo, calculo tu plata con el dólar ${NOMBRE_DOLAR[o.casa]}.`; }
+    if (o.tipo === 'modelo') { moni.cambiarModelo(o.id); pintarModelos(); return '¿Qué tal me queda?'; }
+    if (o.tipo === 'nombre') { estado.nombre = o.valor; guardar(); renderAjustes(); return `¡Dale, ${o.valor}!`; }
+    if (o.tipo === 'ir') { irA(o.vista); return ''; }
+    if (o.tipo === 'cotizacion') { actualizarCotizacion(true); return 'Buscando la cotización de hoy.'; }
+    if (o.tipo === 'revisar') { abrirRevision(); return 'Vamos cuenta por cuenta.'; }
+    if (o.tipo === 'ponerPin') { $('#pin-poner').click(); return 'Elegí tu PIN.'; }
+    if (o.tipo === 'sacarPin') { if (!estado.pin) return 'No tenés ningún PIN puesto.'; $('#pin-sacar').click(); return 'Confirmame y lo saco.'; }
+    if (o.tipo === 'borrarTodo') { $('#borrar-todo').click(); return 'Ojo, esto borra todo. Pensalo bien.'; }
+    if (o.tipo === 'restaurar') { irA('ajustes'); $('#copia-estado').scrollIntoView({ block: 'center' }); return ''; }
+    if (o.tipo === 'copia') {
+      // El iPhone solo deja compartir archivos desde un toque.
+      zona.replaceChildren(el('div', { class: 'contar-ejemplos' }, botonChip('Guardar la copia', () => { limpiar(); guardarCopiaEnArchivo(); })));
+      return 'Tocá el botón y elegí dónde guardarla.';
+    }
+    return null;
+  }
+  const DIRECTAS = ['sonidos', 'animaciones', 'voz', 'dolar', 'modelo', 'nombre', 'ir', 'cotizacion', 'revisar', 'ponerPin', 'sacarPin', 'borrarTodo', 'restaurar', 'copia'];
+
+  // Qué va a pasar, en palabras. { error } si no se puede.
+  function describir(o) {
+    if (o.tipo === 'crearCuenta') return { titulo: `Agregar la cuenta ${o.nombre}`, detalle: [o.fisico ? 'Plata en la mano' : 'Cuenta virtual', o.saldo ? `empieza con ${fmt(o.saldo, o.moneda)}` : ''], boton: 'Agregar' };
+    if (o.tipo === 'renombrarCuenta') return { titulo: `${nombreCuenta(o.cuenta)} pasa a llamarse ${o.nombre}`, detalle: ['Los movimientos y el saldo quedan igual'], boton: 'Cambiar' };
+    if (o.tipo === 'borrarCuenta') {
+      if (estado.movimientos.some((m) => m.cuenta === o.cuenta || m.destino === o.cuenta)) return { error: `${nombreCuenta(o.cuenta)} tiene movimientos: si la borro, se pierde esa historia. Si querés, le cambio el nombre o la dejo en cero.` };
+      if (estado.cuentas.filter((c) => c.tipo !== 'caja').length === 1) return { error: 'Es tu única cuenta. Agregá otra antes de borrarla.' };
+      return { titulo: `Borrar la cuenta ${nombreCuenta(o.cuenta)}`, detalle: ['No tiene movimientos'], boton: 'Borrar', peligro: true };
+    }
+    if (o.tipo === 'meta') return o.meta ? { titulo: `Meta de ${fmt(o.meta.monto, o.meta.moneda)}`, detalle: ['Para la caja fuerte'], boton: 'Poner meta' } : estado.meta ? { titulo: 'Sacar la meta', detalle: [`Era de ${fmt(estado.meta.monto, estado.meta.moneda)}`], boton: 'Sacar' } : { error: 'No tenés ninguna meta puesta.' };
+    if (o.tipo === 'editarPago' || o.tipo === 'borrarPago') {
+      const p = estado.pagos.find((x) => x.id === o.pago);
+      if (!p) return { error: 'Ese pago ya no está.' };
+      if (o.tipo === 'borrarPago') return { titulo: `Borrar ${p.nombre} de Por pagar`, detalle: [`${fmt(p.monto, p.moneda)} dejan de estar apartados`, 'lo que ya pagaste queda en el historial'], boton: 'Borrar', peligro: true };
+      const c = o.cambios;
+      return { titulo: `Cambiar ${p.nombre}`, detalle: [
+        c.nombre && `se llama ${c.nombre}`,
+        c.monto && `de ${fmt(p.monto, p.moneda)} a ${fmt(c.monto, c.moneda ?? p.moneda)}`,
+        c.fecha && `vence el ${cuando(c.fecha)}`,
+        c.mensual != null && (c.mensual ? 'todos los meses' : 'una sola vez')], boton: 'Cambiar' };
+    }
+    if (o.tipo === 'borrarMovs') {
+      const movs = o.movs.map((id) => estado.movimientos.find((m) => m.id === id)).filter(Boolean);
+      if (!movs.length) return { error: 'Eso ya no está en el historial.' };
+      return { titulo: movs.length === 1 ? 'Borrar del historial' : `Borrar ${movs.length} del historial`, detalle: [movs.map((m) => `${nombreMov(m)} (${cuando(m.fecha)})`).join('; ')], boton: 'Borrar', peligro: true };
+    }
+    if (o.tipo === 'editarMov') {
+      const m = estado.movimientos.find((x) => x.id === o.mov);
+      if (!m) return { error: 'Eso ya no está en el historial.' };
+      const c = o.cambios;
+      if (m.tipo === 'ajuste' && (c.monto || c.cuenta)) return { error: 'Eso es una corrección de saldo. Decime cuánto hay de verdad, por ejemplo: “tengo 50 lucas en Brubank”.' };
+      if (c.monto && !montoEditable(m)) return { error: 'Ese es un cambio de moneda. Mejor borralo y contámelo de nuevo.' };
+      if (c.moneda && c.moneda !== m.moneda) return { error: 'No le puedo cambiar la moneda. Mejor borralo y contámelo de nuevo.' };
+      if (c.cuenta === 'caja' && m.cuenta !== 'caja' && m.tipo !== 'ingreso') return { error: 'Para sacar de la caja fuerte necesito el motivo. Borrá ese y contámelo de nuevo.' };
+      if (c.cuenta && c.cuenta === m.destino) return { error: 'La plata saldría y entraría en la misma cuenta.' };
+      return { titulo: `Corregir ${m.nota || NOMBRE_MOV[m.tipo]}`, detalle: [
+        c.monto && `de ${fmt(m.monto, m.moneda)} a ${fmt(c.monto, m.moneda)}`,
+        c.cuenta && `${m.tipo === 'ingreso' ? 'entró en' : 'salió de'} ${nombreCuenta(c.cuenta)}, no ${m.tipo === 'ingreso' ? 'en' : 'de'} ${nombreCuenta(m.cuenta)}`,
+        c.fecha && `fue el ${cuando(c.fecha)}`,
+        c.nota && `la nota queda “${c.nota}”`], boton: 'Corregir' };
+    }
+    return { error: 'Eso todavía no lo sé hacer.' };
+  }
+  function pedirOrden(o) {
+    propuestas = [];
+    if (DIRECTAS.includes(o.tipo)) {
+      const dice = hacerDirecto(o);
+      if (dice) moni.reaccionar(dice, 'feliz');
+      return;
+    }
+    const d = describir(o);
+    limpiar();
+    if (d.error) { moni.reaccionar(d.error, 'atento'); return; }
+    ordenPendiente = o;
+    const detalle = d.detalle.filter(Boolean).join(', ');
+    zona.replaceChildren(
+      el('div', { class: `contar-lista contar-orden${d.peligro ? ' contar-caja' : ''}` }, el('strong', {}, d.titulo), detalle ? el('p', { class: 'contar-detalle' }, detalle) : null),
+      el('div', { class: 'contar-botones' },
+        el('button', { type: 'button', class: 'boton boton-suave', onclick: descartar }, 'Cancelar'),
+        el('button', { type: 'button', class: `boton ${d.peligro ? 'boton-peligro' : 'boton-principal'}`, onclick: hacerOrden }, d.boton)));
+    $('.contar-botones').scrollIntoView({ block: 'nearest', behavior: reducido() ? 'auto' : 'smooth' });
+    moni.reaccionar('¿Lo hago?', 'atento');
+  }
+  function descartar() {
+    limpiar();
+    propuestas = [];
+    ordenPendiente = null;
+    opcionesAbiertas = null;
+    moni.reaccionar('Listo, no toqué nada.', 'feliz');
+  }
+  function hacerOrden() {
+    const o = ordenPendiente;
+    ordenPendiente = null;
+    if (!o) return;
+    const d = describir(o); // de nuevo: algo pudo cambiar mientras tanto
+    if (d.error) { limpiar(); moni.reaccionar(d.error, 'atento'); return; }
+    const antes = JSON.stringify(estado);
+    if (o.tipo === 'crearCuenta') {
+      const id = crearCuenta(o.nombre, o.fisico ? 'fisico' : 'virtual');
+      if (o.saldo) estado.movimientos.push(nuevoMovimiento({ tipo: 'ajuste', cuenta: id, moneda: o.moneda, monto: o.saldo, nota: 'Saldo inicial' }));
+    } else if (o.tipo === 'renombrarCuenta') cuenta(o.cuenta).nombre = o.nombre;
+    else if (o.tipo === 'borrarCuenta') estado.cuentas = estado.cuentas.filter((c) => c.id !== o.cuenta);
+    else if (o.tipo === 'meta') estado.meta = o.meta;
+    else if (o.tipo === 'borrarPago') estado.pagos = estado.pagos.filter((p) => p.id !== o.pago);
+    else if (o.tipo === 'editarPago') {
+      const p = estado.pagos.find((x) => x.id === o.pago);
+      Object.assign(p, nuevoPago({ ...p, ...o.cambios }));
+    } else if (o.tipo === 'borrarMovs') {
+      for (const id of o.movs) {
+        const m = estado.movimientos.find((x) => x.id === id);
+        // Si era un pago, vuelve a "Por pagar"; si no, se borra y listo.
+        if (!m || (m.pagoAntes && deshacerPago(estado, id))) continue;
+        estado.movimientos = estado.movimientos.filter((x) => x.id !== id);
+      }
+    } else if (o.tipo === 'editarMov') {
+      const m = estado.movimientos.find((x) => x.id === o.mov);
+      const c = o.cambios;
+      editarMovimiento(estado, o.mov, { monto: c.monto, nota: c.nota });
+      if (c.fecha) m.fecha = c.fecha;
+      if (c.cuenta && c.cuenta !== m.cuenta) { m.cuenta = c.cuenta; delete m.retiroCaja; }
+    }
+    guardar();
+    render();
+    if (d.peligro) sonar.borrar(); else sonar.ok();
+    ultimoLote = { antes, despues: JSON.stringify(estado) };
+    zona.replaceChildren(el('div', { class: 'contar-ejemplos' }, botonChip('Deshacer', deshacer)));
+    moni.reaccionar('¡Hecho!', 'bien');
   }
 
   // ----- Tarjetas para confirmar -----
@@ -1701,9 +1887,12 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
           sonar.tecla();
           pintar();
         },
-      }, c.nombre))));
+      }, c.nombre))),
+      a.sumable && a.moneda === 'ARS' && validas().length === 1 ? el('button', { type: 'button', class: 'chip', onclick: () => {
+        propuestas = [{ tipo: 'ingreso', cuenta: 'caja', moneda: a.moneda, monto: a.monto, nota: a.nota || 'Ahorro', fecha: a.fecha }];
+        pintar();
+      } }, 'No salió de ninguna, solo sumalo') : null);
   }
-  let propuestas = [];
   function tarjeta(a) {
     if (a.tipo === 'duda') return el('li', { class: 'contar-tarjeta contar-duda' }, el('p', {}, `Esto no lo entendí: “${a.texto}”. Contámelo aparte.`));
     const cambio = a.tipo === 'movimiento' && a.monedaDestino && a.monedaDestino !== a.moneda;
@@ -1716,7 +1905,8 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     } else if (a.nota) detalle.push(a.nota);
     if (a.fecha && a.tipo === 'porPagar') detalle.push(`para el ${fechaLarga(a.fecha, { day: 'numeric', month: 'long' })}`);
     else if (a.fecha && a.fecha !== hoyISO()) detalle.push(fechaLarga(a.fecha));
-    if (a.mensual) detalle.push('todos los meses');
+    if (a.cuotas) detalle.push(`${a.cuotas} cuotas de ${fmt(a.monto, a.moneda)}`);
+    else if (a.mensual) detalle.push('todos los meses');
     const cuentas = a.tipo === 'porPagar' ? []
       : a.supuesta ? [elegirCuenta(a)]
       : a.tipo === 'movimiento' ? [selector(a, 'cuenta', 'De'), selector(a, 'destino', 'A')]
@@ -1736,7 +1926,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     zona.replaceChildren(
       el('ul', { class: 'contar-lista' }, propuestas.map(tarjeta)),
       el('div', { class: 'contar-botones' },
-        el('button', { type: 'button', class: 'boton boton-suave', onclick: () => { limpiar(); propuestas = []; moni.reaccionar('Listo, no anoté nada.', 'feliz'); } }, 'Cancelar'),
+        el('button', { type: 'button', class: 'boton boton-suave', onclick: descartar }, 'Cancelar'),
         el('button', { type: 'button', class: 'boton boton-principal', onclick: anotar }, n > 1 ? `Anotar las ${n}` : 'Anotar')));
   }
   function proponer(acciones) {
@@ -1781,7 +1971,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
           const m = pagar(estado, a.pago, { cuenta: a.cuenta, monto: a.monto, fecha: a.fecha });
           if (m) { if (a.retiroCaja) m.retiroCaja = true; lote.push({ pago: m.id }); }
         } else if (a.tipo === 'porPagar') {
-          const p = nuevoPago({ nombre: a.nota, monto: a.monto, moneda: a.moneda, fecha: a.fecha, mensual: a.mensual });
+          const p = nuevoPago({ nombre: a.nota, monto: a.monto, moneda: a.moneda, fecha: a.fecha, mensual: a.mensual, cuotas: a.cuotas });
           estado.pagos.push(p);
           lote.push({ porPagar: p.id });
         } else if (a.tipo === 'saldo') {
@@ -1837,6 +2027,18 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     moni.reaccionar('Deshecho. Quedó todo como estaba antes.', 'bien');
   }
   async function deshacer() {
+    if (ultimoLote?.antes) {
+      const { antes, despues } = ultimoLote;
+      ultimoLote = null;
+      if (JSON.stringify(estado) !== despues) { limpiar(); moni.reaccionar('Después de eso cambiaste otras cosas, así que no lo deshago para no pisarlas.', 'atento'); return; }
+      estado = JSON.parse(antes);
+      guardar();
+      render();
+      sonar.borrar();
+      limpiar();
+      moni.reaccionar('Deshecho. Quedó todo como estaba antes.', 'bien');
+      return;
+    }
     if (ultimoLote?.length) { const l = ultimoLote; ultimoLote = null; sacarLote(l); return; }
     const m = estado.movimientos.at(-1);
     if (!m) { moni.reaccionar('Todavía no hay nada anotado.', 'atento'); return; }
@@ -1851,7 +2053,22 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     const mod = await cargarEntender();
     if (!mod) { avisar('No pude cargar esta parte. Usá el botón + mientras tanto.'); return; }
     const ctx = contexto();
-    let r = mod.entender(texto, ctx);
+    let r = mod.interpretar(texto, ctx);
+    const vaciar = () => { campo.value = ''; crecer(); campo.blur(); };
+    // Contesta escribiendo en vez de tocar los botones.
+    if (opcionesAbiertas) {
+      const dicho = sinAcentos(texto).split(/[^a-z0-9]+/).filter((w) => w.length > 2);
+      const puntos = opcionesAbiertas.map((o) => dicho.filter((w) => sinAcentos(o.rotulo).split(/[^a-z0-9]+/).includes(w)).length);
+      const mejor = Math.max(...puntos);
+      if (mejor > 0 && puntos.filter((x) => x === mejor).length === 1 && (r.nada || dicho.length <= 5)) { vaciar(); opcionesAbiertas[puntos.indexOf(mejor)].elegir(); return; }
+    }
+    if (r.si) {
+      if (propuestas.length) { vaciar(); anotar(); return; }
+      if (ordenPendiente) { vaciar(); hacerOrden(); return; }
+      vaciar(); moni.reaccionar('¡Dale! Contame qué hacemos.', 'feliz'); return;
+    }
+    if (r.no) { vaciar(); descartar(); return; }
+    if (r.charla) { vaciar(); moni.reaccionar(r.charla === 'gracias' ? '¡De nada! Para eso estoy.' : `¡Hola${estado.nombre ? `, ${estado.nombre}` : ''}! Contame qué hiciste con la plata.`, 'feliz'); return; }
     // Compró dólares sin decir a cuánto y ahora contesta "a 1600": corrige el precio.
     const precio = propuestas.length === 1 && propuestas[0].estimado && /^(?:no,?\s*)?(?:(?:fue|eran?|los pague|los pagué)\s+)?(?:a\s+)?\$?\s*[\d.,]+\s*(?:pesos)?$/i.test(texto)
       ? leerMonto(texto.match(/[\d.,]*\d/)[0]) : null;
@@ -1864,12 +2081,47 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
       proponer([{ ...a, estimado: false, [compra ? 'monto' : 'montoDestino']: total }]);
       return;
     }
-    if (sinMonto && texto.length < 30 && !r.consulta && !r.deshacer) {
-      const junto = mod.entender(`${sinMonto} ${texto}`, ctx);
+    if (r.corregir) {
+      const c = r.corregir;
+      if (propuestas.length) {
+        // Corrige lo que está por anotarse.
+        vaciar();
+        proponer(propuestas.map((a, i) => {
+          const b = { ...a };
+          if (c.cuenta && (a.supuesta || propuestas.length === 1)) { b.cuenta = c.cuenta; b.supuesta = false; }
+          if (propuestas.length === 1 || i === propuestas.length - 1) {
+            if (c.monto) {
+              const cambio = a.monedaDestino && a.monedaDestino !== a.moneda;
+              // "eran 200 dólares": mismo precio, otra cantidad.
+              if (cambio) {
+                const enDestino = c.moneda === a.monedaDestino || (!c.moneda && a.monedaDestino === 'ARS');
+                const k = c.monto / (enDestino ? a.montoDestino : a.monto);
+                const redondo = (x) => Math.round(x * 100) / 100;
+                if (c.moneda && c.moneda !== 'ARS') { b.monto = redondo(a.monto * k); b.montoDestino = redondo(a.montoDestino * k); b.estimado = a.estimado; } else { b[enDestino ? 'montoDestino' : 'monto'] = c.monto; b.estimado = false; }
+              } else { delete b.montoDestino; b.monto = c.monto; }
+            }
+            if (c.moneda && !a.monedaDestino) b.moneda = c.moneda;
+            if (c.fecha) b.fecha = c.fecha;
+            if (c.nota) b.nota = c.nota;
+          }
+          return b;
+        }));
+        return;
+      }
+      const ultimo = estado.movimientos.at(-1);
+      vaciar();
+      if (!ultimo) { moni.reaccionar('Todavía no hay nada anotado para corregir.', 'atento'); return; }
+      pedirOrden({ tipo: 'editarMov', mov: ultimo.id, cambios: c });
+      return;
+    }
+    if (sinMonto && texto.length < 30 && !r.consulta && !r.deshacer && !r.orden && !r.aviso) {
+      const junto = mod.interpretar(`${sinMonto} ${texto}`, ctx);
       if (junto.acciones || junto.opciones) r = junto;
     }
     sinMonto = '';
     propuestas = [];
+    ordenPendiente = null;
+    opcionesAbiertas = null;
     limpiar();
     if (r.falta === 'monto') {
       sinMonto = texto;
@@ -1880,7 +2132,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
       return;
     }
     if (r.nada) {
-      moni.reaccionar('Eso no lo entendí. Probá decirme qué hiciste y cuánto, como en estos ejemplos.', 'atento');
+      moni.reaccionar('Esa no la entendí. Probá con otras palabras, como en estos ejemplos.', 'atento');
       mostrarEjemplos();
       return; // la frase queda escrita para poder corregirla
     }
@@ -1888,10 +2140,16 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     crecer();
     campo.blur();
     if (r.deshacer) { deshacer(); return; }
-    if (r.consulta) { moni.reaccionar(responder(r.consulta, r.cuenta), 'feliz'); return; }
+    if (r.aviso) { moni.reaccionar(r.aviso, 'atento'); return; }
+    if (r.consulta) { moni.reaccionar(responder(r), 'feliz'); return; }
+    if (r.orden) { pedirOrden(r.orden); return; }
     if (r.opciones) {
       moni.reaccionar(r.pregunta, 'atento');
-      zona.replaceChildren(el('div', { class: 'contar-ejemplos' }, r.opciones.map((o) => botonChip(o.texto, () => proponer(o.acciones)))));
+      opcionesAbiertas = r.opciones.map((o) => {
+        const m = o.mov && estado.movimientos.find((x) => x.id === o.mov);
+        return { rotulo: o.texto ?? `${nombreMov(m)}, ${cuando(m.fecha)}`, elegir: () => { opcionesAbiertas = null; if (o.orden) pedirOrden(o.orden); else proponer(o.acciones); } };
+      });
+      zona.replaceChildren(el('div', { class: 'contar-ejemplos' }, opcionesAbiertas.map((o) => botonChip(o.rotulo, o.elegir))));
       return;
     }
     proponer(r.acciones);

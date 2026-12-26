@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { entender, buscarMontos, normalizar } from '../public/entender.js';
+import { buscarMontos, normalizar } from '../public/entender.js';
+import { interpretar as entender } from '../public/ordenes.js';
 import { estadoInicial } from '../public/dinero.js';
 
 const CTX = {
@@ -9,6 +10,11 @@ const CTX = {
   saldos: { caja: { ARS: 0, USD: 300, EUR: 0 }, efectivo: { ARS: 280500, USD: 0, EUR: 0 }, brubank: { ARS: 90000, USD: 0, EUR: 0 } },
   cot: { USD: { hoy: 1650 }, EUR: { hoy: 1736 } },
   preferida: 'brubank',
+  movimientos: [
+    { id: 'm0', tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 5000, nota: 'Súper', fecha: '2026-12-20' },
+    { id: 'm1', tipo: 'gasto', cuenta: 'efectivo', moneda: 'ARS', monto: 9000, nota: 'Cine', fecha: '2026-12-21' },
+    { id: 'm2', tipo: 'gasto', cuenta: 'brubank', moneda: 'ARS', monto: 7000, nota: 'Súper chino', fecha: '2026-12-22' },
+  ],
   hoy: new Date(2026, 11, 22), // martes
 };
 const uno = (t, ctx = CTX) => {
@@ -125,15 +131,15 @@ test('si no está claro pregunta, y nunca inventa', () => {
   assert.equal(entender('5000', CTX).opciones.length, 2);
   assert.equal(entender('gasté en el súper', CTX).falta, 'monto');
   assert.equal(entender('gasté en el súper 5000', CTX).acciones[0].nota, 'Súper');
-  assert.equal(entender('hola qué onda', CTX).nada, true);
+  assert.equal(entender('contame un chiste', CTX).nada, true);
   assert.equal(entender('', CTX).nada, true);
 });
 
 test('consultas y deshacer', () => {
   assert.deepEqual(entender('¿cuánto tengo en brubank?', CTX), { consulta: 'saldo', cuenta: 'brubank' });
   assert.deepEqual(entender('cuánto tengo', CTX), { consulta: 'saldo', cuenta: null });
-  assert.equal(entender('cuánto gasté este mes', CTX).consulta, 'gastoMes');
-  assert.equal(entender('cuánto gasté hoy', CTX).consulta, 'gastoHoy');
+  assert.equal(entender('cuánto gasté este mes', CTX).consulta, 'gasto');
+  assert.equal(entender('cuánto gasté hoy', CTX).texto, 'Hoy');
   assert.equal(entender('cuánto tengo ahorrado', CTX).consulta, 'caja');
   assert.equal(entender('borrá lo último', CTX).deshacer, true);
   assert.equal(entender('me equivoqué', CTX).deshacer, true);
@@ -167,4 +173,67 @@ test('si no decís la cuenta, no la elige por vos', () => {
   assert.deepEqual(s('gasté 5000 en pan y 3000 en leche con brubank'), [false, false]);
   assert.deepEqual(s('gasté 5000 en pan con brubank y 3000 en leche'), [false, false]);
   assert.deepEqual(s('cambié 5000 de efectivo por transferencia'), [false]);
+});
+
+test('agregar a la caja fuerte, dicho de cualquier forma', () => {
+  for (const f of ['agregá 100 dólares más a la caja fuerte', 'agregame 100 dolares mas a la caja', 'quiero que agregues 100 dólares más a la caja fuerte',
+    'sumale 100 dólares a la caja', 'poné 100 dólares en la caja fuerte', 'agrga 100 dolares a la caja', 'Coin, podés sumar cien dólares a la caja fuerte?']) {
+    const r = entender(f, CTX);
+    const suma = r.opciones?.find((o) => o.acciones[0].tipo === 'ingreso')?.acciones[0];
+    assert.deepEqual([suma?.cuenta, suma?.moneda, suma?.monto], ['caja', 'USD', 100], `${f} → ${JSON.stringify(r)}`);
+    assert.equal(r.opciones.length, 2, f);
+  }
+  assert.equal(uno('agregá cien dólares a la caja que ya los tenía').tipo, 'ingreso');
+});
+casos('agregar, sacar y saldos con otras palabras', [
+  ['agregá 5000 a efectivo', { tipo: 'ingreso', cuenta: 'efectivo' }],
+  ['sumale 20 lucas a mercado pago', { tipo: 'ingreso', cuenta: 'mercadopago', monto: 20000 }],
+  ['restale 5000 a brubank', { tipo: 'gasto', cuenta: 'brubank' }],
+  ['sacale 5000 a brubank', { tipo: 'gasto', cuenta: 'brubank' }],
+  ['brubank tiene 50 lucas', { tipo: 'saldo', cuenta: 'brubank', monto: 50000 }],
+  ['poné efectivo en cero', { tipo: 'saldo', cuenta: 'efectivo', monto: 0 }],
+  ['corregí el saldo de efectivo a 30 lucas', { tipo: 'saldo', cuenta: 'efectivo', monto: 30000 }],
+  ['tengo que pagar 120 lucas de zapatillas en 6 cuotas', { tipo: 'porPagar', monto: 20000, cuotas: 6 }],
+  ['agregá un pago nuevo: internet 25 lucas el 10 de cada mes', { tipo: 'porPagar', nota: 'Internet', mensual: true, fecha: '2027-01-10' }],
+  ['gsate 5 lucas en pan con efectvo', { tipo: 'gasto', cuenta: 'efectivo', nota: 'Pan' }],
+  ['ahorre 20 lucs', { destino: 'caja', monto: 20000, nota: '' }],
+  ['gato 5000 veterinaria', { tipo: 'gasto', monto: 5000 }],
+  ['pasta 5000', { nota: 'Pasta' }],
+  ['quiero ahorrar 20 lucas', { destino: 'caja', nota: '' }],
+]);
+test('órdenes para cambiar la app', () => {
+  const o = (f) => { const r = entender(f, CTX); return r.orden ?? r; };
+  for (const [f, espera] of [
+    ['el gimnasio ahora sale 45 lucas', { tipo: 'editarPago', pago: 'p1', cambios: { monto: 45000 } }],
+    ['aumentó el gimnasio 5 lucas', { tipo: 'editarPago', pago: 'p1', cambios: { monto: 45000 } }],
+    ['el gimnasio vence el 10', { tipo: 'editarPago', pago: 'p1', cambios: { fecha: '2027-01-10' } }],
+    ['borrá el gimnasio', { tipo: 'borrarPago', pago: 'p1' }],
+    ['borrá el gasto del cine', { tipo: 'borrarMovs', movs: ['m1'] }],
+    ['borrá los últimos 2 movimientos', { tipo: 'borrarMovs', movs: ['m2', 'm1'] }],
+    ['cambiá el gasto del cine a 10000', { tipo: 'editarMov', mov: 'm1', cambios: { monto: 10000 } }],
+    ['el último gasto fue con efectivo', { tipo: 'editarMov', mov: 'm2', cambios: { cuenta: 'efectivo' } }],
+    ['cambiale el nombre a brubank por Ualá', { tipo: 'renombrarCuenta', cuenta: 'brubank', nombre: 'Ualá' }],
+    ['agregá la cuenta Ualá', { tipo: 'crearCuenta', nombre: 'Ualá', fisico: false }],
+    ['borrá la cuenta mercado pago', { tipo: 'borrarCuenta', cuenta: 'mercadopago' }],
+    ['poné una meta de 1000 dólares', { tipo: 'meta', meta: { monto: 1000, moneda: 'USD' } }],
+    ['sacá la meta', { tipo: 'meta', meta: null }],
+    ['sacá los sonidos', { tipo: 'sonidos', v: false }],
+    ['desactivá las animaciones', { tipo: 'animaciones', v: false }],
+    ['usá el dólar blue', { tipo: 'dolar', casa: 'blue' }],
+    ['ponete el sombrero de luffy', { tipo: 'modelo', id: 'sombrero' }],
+    ['llamame Rodrigo', { tipo: 'nombre', valor: 'Rodrigo' }],
+    ['llevame al historial', { tipo: 'ir', vista: 'historial' }],
+    ['borrá todo', { tipo: 'borrarTodo' }],
+  ]) assert.deepEqual(o(f), espera, f);
+  assert.equal(entender('borrá el gasto del súper', CTX).opciones.length, 2);
+  assert.deepEqual(entender('no, eran 6000', CTX), { corregir: { monto: 6000 } });
+  assert.deepEqual(entender('eran 6000 no 5000', CTX), { corregir: { monto: 6000 } });
+  assert.deepEqual(entender('me equivoqué, fue con efectivo', CTX), { corregir: { cuenta: 'efectivo' } });
+});
+test('preguntas', () => {
+  const c = (f) => entender(f, CTX).consulta;
+  for (const [f, e] of [['cuánto está el dólar', 'cotizacion'], ['cuánto es 100 dólares en pesos', 'convertir'], ['qué tengo que pagar', 'porPagar'],
+    ['cuánto me falta para la meta', 'meta'], ['cuánto puedo gastar', 'libre'], ['en qué gasté más', 'top'], ['cuánto cobré este mes', 'ingreso'], ['qué podés hacer', 'ayuda']]) assert.equal(c(f), e, f);
+  assert.equal(entender('cuánto gasté en comida en noviembre', CTX).que, 'comida');
+  assert.ok(entender('Nico me debe 5000', CTX).aviso);
 });
